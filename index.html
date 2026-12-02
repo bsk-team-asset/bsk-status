@@ -502,6 +502,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .cmoney b { font-size: .84rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .st { font-size: .86rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; max-height: calc(4.65em + 2px); padding-bottom: 0; }
 .card .foot { align-items: flex-end; }
+.donetoggle { margin-top: 14px; }
 /* PDF pages are laid out off screen, then captured */
 .pdfhost { position: fixed; left: -12000px; top: 0; z-index: -1; pointer-events: none; }
 .pdfpage { position: relative; width: 1123px; height: 794px; background: #fff; color: #000; overflow: hidden; margin-bottom: 20px;
@@ -887,7 +888,7 @@ const stageVars = k => `--c: var(--${k}); --cb: var(--${k}-bg)`;
 const $ = id => document.getElementById(id);
 const S = { projects: [], ref: { types: [], staff: [] }, loaded: false, db: null, user: null, me: null,
   stage: null, q: "", type: "", owner: "", staff: null, editing: null, canEdit: false };
-try { S.staff = localStorage.getItem("bsk-staff"); } catch {}
+try { S.staff = localStorage.getItem("bsk-staff"); S.showDone = localStorage.getItem("bsk-showdone") === "1"; } catch {}
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2400); }
@@ -1199,7 +1200,7 @@ $("fSort").onchange = e => { S.sort = e.target.value; renderOverview(); };
 // ---------- staff page ----------
 function renderStaff() {
   const box = $("staffPick"); box.replaceChildren();
-  const oc = {}; S.projects.forEach(p => { oc[p.owner] = (oc[p.owner] || 0) + 1; });
+  const oc = {}; S.projects.forEach(p => { if (!isFinished(p)) oc[p.owner] = (oc[p.owner] || 0) + 1; });
   const pick = n => { S.staff = n || null; try { localStorage.setItem("bsk-staff", n || ""); } catch {} renderStaff(); };
   const sel = $("staffSel"); sel.replaceChildren(new Option("— เลือกชื่อ —", ""));
   for (const n of staffList()) {
@@ -1209,7 +1210,7 @@ function renderStaff() {
     b.innerHTML = `<span class="nm">${esc(n)}</span><span class="ct">${oc[n] || 0}</span>`;
     b.onclick = () => pick(n);
     li.append(b); box.append(li);
-    sel.append(new Option(`${n} (${oc[n] || 0} โครงการ)`, n));
+    sel.append(new Option(`${n} (งานค้าง ${oc[n] || 0})`, n));
   }
   sel.value = S.staff || ""; sel.onchange = () => pick(sel.value);
   const cards = $("staffCards"); cards.replaceChildren();
@@ -1218,8 +1219,18 @@ function renderStaff() {
   $("pinsBtn").hidden = !(S.db && S.db.admin && S.canEdit);
   $("transferBtn").hidden = !(S.db && S.staff && S.projects.some(p => p.owner === S.staff));
   if (!S.staff) { $("staffTitle").textContent = "โครงการที่รับผิดชอบ"; cards.innerHTML = `<div class="empty">${S.loaded ? "เลือกชื่อของคุณด้านบน เพื่อดูและอัปเดตโครงการที่รับผิดชอบ" : "กำลังโหลด…"}</div>`; return; }
-  const mine = sorted(S.projects.filter(p => p.owner === S.staff));
-  $("staffTitle").textContent = `โครงการของ ${S.staff} (${mine.length})`;
+  const all = sorted(S.projects.filter(p => p.owner === S.staff));
+  const doneN = all.filter(isFinished).length;
+  const mine = S.showDone ? all : all.filter(p => !isFinished(p));
+  $("staffTitle").textContent = `โครงการของ ${S.staff} (${all.length - doneN}${doneN ? ` | เสร็จแล้ว ${doneN}` : ""})`;
+  const doneToggle = () => {
+    if (!doneN) return null;
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn ghost sm donetoggle";
+    b.textContent = S.showDone ? `ซ่อนงานที่เสร็จแล้ว (${doneN})` : `แสดงงานที่เสร็จแล้ว (${doneN})`;
+    b.onclick = () => { S.showDone = !S.showDone; try { localStorage.setItem("bsk-showdone", S.showDone ? "1" : ""); } catch {} renderStaff(); };
+    return b;
+  };
+  if (!mine.length && all.length) { cards.innerHTML = `<div class="empty">ไม่มีงานค้าง งานของ ${esc(S.staff)} เสร็จแล้วทั้งหมด</div>`; cards.append(doneToggle()); return; }
   if (!mine.length) { cards.innerHTML = `<div class="empty">ยังไม่มีโครงการที่ ${esc(S.staff)} รับผิดชอบ กด “เพิ่มโครงการใหม่” เพื่อเริ่ม</div>`; return; }
   const grid = document.createElement("div"); grid.className = "cards";
   mine.sort((a, b) => doneLast(a, b) || ((a.due && a.stage !== "done" ? daysLeft(a) : 1e9) - (b.due && b.stage !== "done" ? daysLeft(b) : 1e9)) || ((a.order ?? 1e9) - (b.order ?? 1e9)));
@@ -1241,6 +1252,7 @@ function renderStaff() {
     grid.append(c);
   }
   cards.append(grid);
+  const tg = doneToggle(); if (tg) cards.append(tg);
 }
 
 // ---------- date picker: วัน / เดือน / ปี (พ.ศ.) ----------
