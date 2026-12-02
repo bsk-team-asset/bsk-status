@@ -617,7 +617,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
   <div class="field"><span>ประเภทงาน</span><select id="uType" aria-label="ประเภทงาน"></select>
     <input type="text" id="uTypeNew" maxlength="60" placeholder="พิมพ์ชื่อประเภทงานใหม่ เช่น งานซ่อมบำรุง" hidden></div>
   <label class="field"><span>วิธีการ</span><select id="uMethod"></select></label>
-  <label class="field"><span>แหล่งเงิน</span><select id="uFund"><option value="">— ยังไม่ระบุ —</option><option value="เงินงบประมาณ">เงินงบประมาณ</option><option value="เงินนอกงบประมาณ">เงินนอกงบประมาณ</option></select></label>
+  <label class="field"><span>แหล่งเงิน</span><select id="uFund"></select></label>
   <label class="field"><span>ผู้รับผิดชอบ</span><select id="uOwner"></select></label>
   <p class="err" id="uErr" role="alert"></p>
   <div class="actions"><button class="btn" type="submit" id="uSave">บันทึก</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
@@ -636,7 +636,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
     <label class="field"><span>วงเงินที่จัดซื้อ/จ้าง (บาท)</span><input type="text" id="aAwarded" inputmode="decimal" placeholder="เช่น 1,190,000"></label>
   </div>
   <label class="field"><span>วิธีการ</span><select id="aMethod"></select></label>
-  <label class="field"><span>แหล่งเงิน</span><select id="aFund"><option value="">— ยังไม่ระบุ —</option><option value="เงินงบประมาณ">เงินงบประมาณ</option><option value="เงินนอกงบประมาณ">เงินนอกงบประมาณ</option></select></label>
+  <label class="field"><span>แหล่งเงิน</span><select id="aFund"></select></label>
   <div class="field" id="aDueField"><span>กำหนดวันส่งมอบ</span><input type="hidden" id="aDue"></div>
   <label class="field"><span>สถานะล่าสุด</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea></label>
   <p class="err" id="aErr" role="alert"></p>
@@ -909,7 +909,21 @@ function dueBadge(p, withDate) {
   return `<span class="due ${cls}">${txt}</span>${date}`;
 }
 const isDueAlert = p => p.due && p.stage !== "done" && daysLeft(p) <= 7;
-const FUNDS = ["เงินงบประมาณ", "เงินนอกงบประมาณ"];
+/* แหล่งเงิน: kind + fiscal year, stored as text such as "เงินงบประมาณ พ.ศ. 2569" */
+const FUND_KINDS = ["เงินงบประมาณ", "เงินนอกงบประมาณ"];
+const FUND_YEARS = [2569, 2570, 2571, 2572, 2573, 2574, 2575];
+const FUNDS = FUND_KINDS.flatMap(k => FUND_YEARS.map(y => `${k} พ.ศ. ${y}`));
+const fundKind = f => FUND_KINDS.find(k => f === k || String(f || "").startsWith(k + " ")) || "";
+function fillFundSelect(sel, current) {
+  sel.replaceChildren(new Option("— ยังไม่ระบุ —", ""));
+  if (current && !FUNDS.includes(current)) sel.append(new Option(`${current} (ข้อมูลเดิม ยังไม่ระบุปี)`, current));
+  for (const k of FUND_KINDS) {
+    const g = document.createElement("optgroup"); g.label = k;
+    FUND_YEARS.forEach(y => g.append(new Option(`${k} พ.ศ. ${y}`, `${k} พ.ศ. ${y}`)));
+    sel.append(g);
+  }
+  sel.value = current || "";
+}
 const baht = n => Number(n).toLocaleString("th-TH", { maximumFractionDigits: 2 });
 function parseBaht(v) { v = String(v || "").replace(/[,\s฿บาท]/g, ""); if (!v) return 0; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : NaN; }
 function methodList(extra) { const set = new Set(S.ref.methods || []); S.projects.forEach(p => p.method && set.add(p.method)); if (extra) set.add(extra); return [...set]; }
@@ -967,7 +981,7 @@ function filtered() {
   const q = S.q.trim().toLowerCase();
   return sorted(S.projects).filter(p =>
     (!S.stage || (S.stage === "due" ? isDueAlert(p) : S.stage === "paid" ? isPaid(p) : S.stage === "none" ? !SI.hasOwnProperty(p.stage) : p.stage === S.stage)) &&
-    (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : p.fund === S.fund)) &&
+    (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : p.fund === S.fund)) &&
     (!q || (p.title + " " + p.status).toLowerCase().includes(q)))
     .sort((a, b) => doneLast(a, b) || (S.sort === "budget" ? ((Number(b.budget) || -1) - (Number(a.budget) || -1))
       : S.sort === "due" ? ((a.due && a.stage !== "done" ? daysLeft(a) : 1e9) - (b.due && b.stage !== "done" ? daysLeft(b) : 1e9))
@@ -1022,7 +1036,13 @@ function renderOverview() {
     sel.append(new Option(`ยังไม่ระบุวิธีการ (${mc["-"] || 0})`, "-")); sel.value = S.method || ""; }
   { const fc = {}; P.forEach(p => { const k = p.fund || "-"; fc[k] = (fc[k] || 0) + 1; });
     const sel = $("fFund"); sel.replaceChildren(new Option("ทุกแหล่งเงิน", ""));
-    FUNDS.forEach(f => sel.append(new Option(`${f} (${fc[f] || 0})`, f)));
+    for (const k of FUND_KINDS) {
+      const g = document.createElement("optgroup"); g.label = k;
+      g.append(new Option(`${k} ทุกปี (${P.filter(p => fundKind(p.fund) === k).length})`, "kind:" + k));
+      const vals = [...new Set([...FUNDS.filter(f => f.startsWith(k + " ")), ...Object.keys(fc).filter(f => fundKind(f) === k)])];
+      vals.filter(f => fc[f]).forEach(f => g.append(new Option(`${f === k ? k + " (ไม่ระบุปี)" : f} (${fc[f]})`, f)));
+      sel.append(g);
+    }
     sel.append(new Option(`ยังไม่ระบุแหล่งเงิน (${fc["-"] || 0})`, "-")); sel.value = S.fund || ""; }
   $("fType").value = S.type; $("fOwner").value = S.owner;
   const rows = filtered();
@@ -1284,7 +1304,7 @@ function openUpdate(id) {
   fillSelect($("uOwner"), staffList(), "— เลือก —"); $("uOwner").value = p.owner || "";
   $("uBudget").value = p.budget ? baht(p.budget) : ""; $("uAwarded").value = p.awarded ? baht(p.awarded) : "";
   fillTypeSelect($("uType"), $("uTypeNew"), p.type || "");
-  fillSelect($("uMethod"), methodList(p.method), "— ยังไม่ระบุ —"); $("uMethod").value = p.method || ""; $("uFund").value = p.fund || "";
+  fillSelect($("uMethod"), methodList(p.method), "— ยังไม่ระบุ —"); $("uMethod").value = p.method || ""; fillFundSelect($("uFund"), p.fund || "");
   $("uErr").textContent = "";
   openDrawer("upd"); $("uStatus").focus();
 }
@@ -1317,7 +1337,7 @@ $("addBtn").onclick = () => {
   fillTypeSelect($("aType"), $("aTypeNew"), ""); fillSelect($("aOwner"), staffList(), "— เลือก —");
   $("aOwner").value = S.staff || ""; $("aName").value = ""; $("aStatus").value = ""; $("aStage-plan").checked = true; $("aProg").value = ""; $("aErr").textContent = "";
   dpSet("aDue", ""); $("aDueField").hidden = false;
-  $("aBudget").value = ""; $("aAwarded").value = ""; fillSelect($("aMethod"), methodList(), "— ยังไม่ระบุ —"); $("aFund").value = "";
+  $("aBudget").value = ""; $("aAwarded").value = ""; fillSelect($("aMethod"), methodList(), "— ยังไม่ระบุ —"); fillFundSelect($("aFund"), "");
   openDrawer("add"); $("aName").focus();
 };
 $("add").addEventListener("submit", async e => {
