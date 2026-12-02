@@ -369,13 +369,21 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .btn { border-radius: 12px; font-weight: 500; }
 .btn:not(.ghost) { background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; border: 0; box-shadow: 0 8px 20px rgba(123,92,240,.26); }
 .btn.ghost { background: var(--glass-strong); border: 1px solid var(--glass-line); color: var(--fg); box-shadow: none; }
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
 .kpi.alert.paid b { color: var(--contract); }
 .kpi.alert.paid[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--contract), var(--shadow); }
 .kpi { border-radius: 20px; padding: 16px 18px; display: grid; gap: 2px; text-align: left; font: inherit; color: var(--fg); }
 .kpi span { font-size: .82rem; color: var(--muted); }
 .kpi b { font-family: var(--font-display); font-weight: 400; font-size: 2.1rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .kpi small { font-size: .78rem; color: var(--muted); }
+.kpi-budget { grid-column: span 2; }
+.kpi { align-content: start; }
+.byyear { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 6px; margin-top: 8px; }
+.byyear:empty { display: none; }
+.byyear button { font: inherit; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 3px 8px; border-radius: 8px; border: 1px solid transparent; background: var(--accent-soft); color: var(--fg); cursor: pointer; font-size: .78rem; }
+.byyear button i { font-style: normal; color: var(--muted); white-space: nowrap; }
+.byyear button em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.byyear button[aria-pressed="true"] { border-color: var(--accent); background: var(--glass-strong); }
 .kpi.alert { cursor: pointer; } .kpi.alert b { color: var(--issue); }
 .kpi.alert[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--issue), var(--shadow); }
 .stagecard { border-radius: 20px; padding: 16px 18px; display: grid; gap: 12px; }
@@ -454,7 +462,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
   .foot-btns .logout { flex: none; }
   .topbar h1 { font-size: 1.6rem; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .kpi.paid { grid-column: 1 / -1; }
+  .kpi-budget { order: 2; }
   .kpi b { font-size: 1.7rem; }
   .splitview { grid-template-columns: 1fr; }
   .pane { display: none; }
@@ -914,6 +922,7 @@ const isDueAlert = p => p.due && p.stage !== "done" && daysLeft(p) <= 7;
 const FUND_KINDS = ["เงินงบประมาณ", "เงินนอกงบประมาณ"];
 const FUND_YEARS = [2569, 2570, 2571, 2572, 2573, 2574, 2575];
 const FUNDS = FUND_KINDS.flatMap(k => FUND_YEARS.map(y => `${k} พ.ศ. ${y}`));
+const fundYear = f => { const m = String(f || "").match(/พ\.ศ\. (\d{4})$/); return m ? +m[1] : null; };
 const fundKind = f => FUND_KINDS.find(k => f === k || String(f || "").startsWith(k + " ")) || "";
 function fillFundSelect(sel, current) {
   sel.replaceChildren(new Option("— ยังไม่ระบุ —", ""));
@@ -982,7 +991,7 @@ function filtered() {
   const q = S.q.trim().toLowerCase();
   return sorted(S.projects).filter(p =>
     (!S.stage || (S.stage === "due" ? isDueAlert(p) : S.stage === "paid" ? isPaid(p) : S.stage === "none" ? !SI.hasOwnProperty(p.stage) : p.stage === S.stage)) &&
-    (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : p.fund === S.fund)) &&
+    (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : S.fund.startsWith("year:") ? fundYear(p.fund) === +S.fund.slice(5) : S.fund === "noyear" ? !fundYear(p.fund) : p.fund === S.fund)) &&
     (!q || (p.title + " " + p.status).toLowerCase().includes(q)))
     .sort((a, b) => doneLast(a, b) || (S.sort === "budget" ? ((Number(b.budget) || -1) - (Number(a.budget) || -1))
       : S.sort === "due" ? ((a.due && a.stage !== "done" ? daysLeft(a) : 1e9) - (b.due && b.stage !== "done" ? daysLeft(b) : 1e9))
@@ -1037,6 +1046,9 @@ function renderOverview() {
     sel.append(new Option(`ยังไม่ระบุวิธีการ (${mc["-"] || 0})`, "-")); sel.value = S.method || ""; }
   { const fc = {}; P.forEach(p => { const k = p.fund || "-"; fc[k] = (fc[k] || 0) + 1; });
     const sel = $("fFund"); sel.replaceChildren(new Option("ทุกแหล่งเงิน", ""));
+    { const g = document.createElement("optgroup"); g.label = "แยกตามปีงบประมาณ";
+      FUND_YEARS.forEach(y => { const n = P.filter(p => fundYear(p.fund) === y).length; if (n) g.append(new Option(`ทุกแหล่งเงิน พ.ศ. ${y} (${n})`, "year:" + y)); });
+      if (g.children.length) sel.append(g); }
     for (const k of FUND_KINDS) {
       const g = document.createElement("optgroup"); g.label = k;
       g.append(new Option(`${k} ทุกปี (${P.filter(p => fundKind(p.fund) === k).length})`, "kind:" + k));
@@ -1080,12 +1092,18 @@ function renderKpis(P) {
   const withB = P.filter(p => Number(p.budget) > 0), sum = withB.reduce((t, p) => t + Number(p.budget), 0);
   const short = v => v >= 1e6 ? `${(v / 1e6).toLocaleString("th-TH", { maximumFractionDigits: 1 })} ล้าน` : baht(v);
   const money = short(sum), awSum = P.reduce((t, p) => t + (Number(p.awarded) || 0), 0);
+  const sumOf = list => list.reduce((t, p) => t + (Number(p.budget) || 0), 0);
+  const byYear = FUND_YEARS.map(y => { const L = P.filter(p => fundYear(p.fund) === y), a = sumOf(L.filter(p => fundKind(p.fund) === FUND_KINDS[0])), o = sumOf(L.filter(p => fundKind(p.fund) === FUND_KINDS[1]));
+      return { key: "year:" + y, label: "พ.ศ. " + y, sum: a + o, n: L.length, title: `เงินงบประมาณ ${baht(a)} บาท | เงินนอกงบประมาณ ${baht(o)} บาท | ${L.length} โครงการ` }; }).filter(r => r.n);
+  { const L = P.filter(p => !fundYear(p.fund) && Number(p.budget) > 0); if (L.length) byYear.push({ key: "noyear", label: "ไม่ระบุปี", sum: sumOf(L), n: L.length, title: `${L.length} โครงการที่ยังไม่ระบุปีงบประมาณ` }); }
   const paid = P.filter(isPaid), paidSum = paid.reduce((t, p) => t + (Number(p.awarded) || Number(p.budget) || 0), 0);
   $("kpis").innerHTML = `
     <div class="kpi glass"><span>โครงการทั้งหมด</span><b>${total}</b><small>อัปเดตใน 7 วัน ${week} โครงการ</small></div>
     <div class="kpi glass"><span>ลงนาม / บริหารสัญญา</span><b>${contract}</b><small>${total ? Math.round(contract / total * 100) : 0}% ของทั้งหมด</small></div>
     <button type="button" class="kpi glass alert" id="kpiDue" aria-pressed="${S.stage === "due"}"><span>เกิน / ครบกำหนดใน 7 วัน</span><b>${alert}</b><small>${alert ? "กดเพื่อดูรายการ" : "ไม่มีงานเร่ง"}</small></button>
-    <div class="kpi glass"><span>วงเงินงบประมาณรวม (บาท)</span><b>${money}</b><small>${awSum ? `จัดซื้อ/จ้างแล้ว ${short(awSum)} บาท` : `ระบุแล้ว ${withB.length} จาก ${total} โครงการ`}</small></div>`;
+    <div class="kpi glass kpi-budget"><span>วงเงินงบประมาณรวม (บาท)</span><b>${money}</b><small>${awSum ? `จัดซื้อ/จ้างแล้ว ${short(awSum)} บาท` : `ระบุแล้ว ${withB.length} จาก ${total} โครงการ`}</small>
+      <div class="byyear">${byYear.map(r => `<button type="button" data-fy="${r.key}" aria-pressed="${S.fund === r.key}" title="${esc(r.title)}"><i>${esc(r.label)}</i><em>${short(r.sum)}</em></button>`).join("")}</div></div>`;
+  document.querySelectorAll(".byyear [data-fy]").forEach(b => b.onclick = () => { S.fund = S.fund === b.dataset.fy ? "" : b.dataset.fy; renderOverview(); });
   $("kpiDue").onclick = () => { S.stage = S.stage === "due" ? null : "due"; render(); };
   $("kpis").insertAdjacentHTML("beforeend", `<button type="button" class="kpi glass alert paid" id="kpiPaid" aria-pressed="${S.stage === "paid"}"><span>เบิกจ่ายแล้ว</span><b>${paid.length}</b><small>${paid.length ? `รวม ${short(paidSum)} บาท` : "ยังไม่มีโครงการที่เบิกจ่าย"}</small></button>`);
   $("kpiPaid").onclick = () => { S.stage = S.stage === "paid" ? null : "paid"; render(); };
