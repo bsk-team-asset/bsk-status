@@ -378,12 +378,17 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .kpi small { font-size: .78rem; color: var(--muted); }
 .kpi-budget { grid-column: span 2; }
 .kpi { align-content: start; }
-.byyear { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px 6px; margin-top: 8px; }
-.byyear:empty { display: none; }
-.byyear button { font: inherit; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 3px 8px; border-radius: 8px; border: 1px solid transparent; background: var(--accent-soft); color: var(--fg); cursor: pointer; font-size: .78rem; }
-.byyear button i { font-style: normal; color: var(--muted); white-space: nowrap; }
-.byyear button em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.byyear button[aria-pressed="true"] { border-color: var(--accent); background: var(--glass-strong); }
+.byyear { display: grid; gap: 3px; margin-top: 8px; font-size: .78rem; }
+.byyear .yh, .byyear .yr { display: grid; grid-template-columns: 0.9fr 1fr 1fr; gap: 4px; align-items: center; }
+.byyear .yh span { color: var(--muted); font-size: .72rem; text-align: right; }
+.byyear .yh span:first-child { text-align: left; }
+.byyear button, .byyear .nil { font: inherit; text-align: right; padding: 2px 8px; border-radius: 7px; border: 1px solid transparent; background: var(--accent-soft); color: var(--fg); cursor: pointer; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.byyear .nil { background: transparent; color: var(--muted); font-weight: 400; cursor: default; }
+.byyear .yl { text-align: left; font-weight: 400; color: var(--muted); background: transparent; padding-left: 0; }
+.byyear button.yl:hover, .byyear button:hover { border-color: var(--line); }
+.byyear .yt { border-top: 1px solid var(--line); padding-top: 3px; margin-top: 1px; }
+.byyear .yt .yl { font-weight: 600; color: var(--fg); }
+.byyear button[aria-pressed="true"] { border-color: var(--accent); background: var(--glass-strong); color: var(--accent); }
 .kpi.alert { cursor: pointer; } .kpi.alert b { color: var(--issue); }
 .kpi.alert[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--issue), var(--shadow); }
 .stagecard { border-radius: 20px; padding: 16px 18px; display: grid; gap: 12px; }
@@ -1093,16 +1098,25 @@ function renderKpis(P) {
   const short = v => v >= 1e6 ? `${(v / 1e6).toLocaleString("th-TH", { maximumFractionDigits: 1 })} ล้าน` : baht(v);
   const money = short(sum), awSum = P.reduce((t, p) => t + (Number(p.awarded) || 0), 0);
   const sumOf = list => list.reduce((t, p) => t + (Number(p.budget) || 0), 0);
-  const byYear = FUND_YEARS.map(y => { const L = P.filter(p => fundYear(p.fund) === y), a = sumOf(L.filter(p => fundKind(p.fund) === FUND_KINDS[0])), o = sumOf(L.filter(p => fundKind(p.fund) === FUND_KINDS[1]));
-      return { key: "year:" + y, label: "พ.ศ. " + y, sum: a + o, n: L.length, title: `เงินงบประมาณ ${baht(a)} บาท | เงินนอกงบประมาณ ${baht(o)} บาท | ${L.length} โครงการ` }; }).filter(r => r.n);
-  { const L = P.filter(p => !fundYear(p.fund) && Number(p.budget) > 0); if (L.length) byYear.push({ key: "noyear", label: "ไม่ระบุปี", sum: sumOf(L), n: L.length, title: `${L.length} โครงการที่ยังไม่ระบุปีงบประมาณ` }); }
+  const cell = (key, list) => ({ key, sum: sumOf(list), n: list.length });
+  const byYear = FUND_YEARS.map(y => { const L = P.filter(p => fundYear(p.fund) === y);
+      return { key: "year:" + y, label: "พ.ศ. " + y, n: L.length, total: sumOf(L),
+        kinds: FUND_KINDS.map(k => cell(`${k} พ.ศ. ${y}`, L.filter(p => fundKind(p.fund) === k))) }; }).filter(r => r.n);
+  { const L = P.filter(p => !fundYear(p.fund) && Number(p.budget) > 0);
+    if (L.length) byYear.push({ key: "noyear", label: "ไม่ระบุปี", n: L.length, total: sumOf(L), kinds: FUND_KINDS.map(k => cell(k, L.filter(p => fundKind(p.fund) === k))) }); }
+  const kindTot = FUND_KINDS.map(k => cell("kind:" + k, P.filter(p => fundKind(p.fund) === k)));
+  const fb = (c, cls) => c.n ? `<button type="button" class="${cls || ""}" data-fy="${esc(c.key)}" aria-pressed="${S.fund === c.key}" title="${c.n} โครงการ | ${baht(c.sum)} บาท">${short(c.sum)}</button>` : `<span class="nil">—</span>`;
+  const yearTable = byYear.length ? `<div class="byyear" role="table" aria-label="วงเงินงบประมาณแยกตามปีและแหล่งเงิน">
+      <div class="yh" role="row"><span>ปี</span><span>เงินงบประมาณ</span><span>เงินนอกงบประมาณ</span></div>
+      ${byYear.map(r => `<div class="yr" role="row"><button type="button" class="yl" data-fy="${r.key}" aria-pressed="${S.fund === r.key}" title="รวม ${baht(r.total)} บาท | ${r.n} โครงการ">${esc(r.label)}</button>${r.kinds.map(c => fb(c)).join("")}</div>`).join("")}
+      <div class="yr yt" role="row"><span class="yl">รวม</span>${kindTot.map(c => fb(c, "tot")).join("")}</div></div>` : "";
   const paid = P.filter(isPaid), paidSum = paid.reduce((t, p) => t + (Number(p.awarded) || Number(p.budget) || 0), 0);
   $("kpis").innerHTML = `
     <div class="kpi glass"><span>โครงการทั้งหมด</span><b>${total}</b><small>อัปเดตใน 7 วัน ${week} โครงการ</small></div>
     <div class="kpi glass"><span>ลงนาม / บริหารสัญญา</span><b>${contract}</b><small>${total ? Math.round(contract / total * 100) : 0}% ของทั้งหมด</small></div>
     <button type="button" class="kpi glass alert" id="kpiDue" aria-pressed="${S.stage === "due"}"><span>เกิน / ครบกำหนดใน 7 วัน</span><b>${alert}</b><small>${alert ? "กดเพื่อดูรายการ" : "ไม่มีงานเร่ง"}</small></button>
     <div class="kpi glass kpi-budget"><span>วงเงินงบประมาณรวม (บาท)</span><b>${money}</b><small>${awSum ? `จัดซื้อ/จ้างแล้ว ${short(awSum)} บาท` : `ระบุแล้ว ${withB.length} จาก ${total} โครงการ`}</small>
-      <div class="byyear">${byYear.map(r => `<button type="button" data-fy="${r.key}" aria-pressed="${S.fund === r.key}" title="${esc(r.title)}"><i>${esc(r.label)}</i><em>${short(r.sum)}</em></button>`).join("")}</div></div>`;
+      ${yearTable}</div>`;
   document.querySelectorAll(".byyear [data-fy]").forEach(b => b.onclick = () => { S.fund = S.fund === b.dataset.fy ? "" : b.dataset.fy; renderOverview(); });
   $("kpiDue").onclick = () => { S.stage = S.stage === "due" ? null : "due"; render(); };
   $("kpis").insertAdjacentHTML("beforeend", `<button type="button" class="kpi glass alert paid" id="kpiPaid" aria-pressed="${S.stage === "paid"}"><span>เบิกจ่ายแล้ว</span><b>${paid.length}</b><small>${paid.length ? `รวม ${short(paidSum)} บาท` : "ยังไม่มีโครงการที่เบิกจ่าย"}</small></button>`);
