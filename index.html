@@ -500,6 +500,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
   font-size: 21.33px; letter-spacing: 0; white-space: normal; font-family: "PDF Sarabun", "TH SarabunPSK", "Sarabun", sans-serif; }
 .pdftbl th { background: #b4c6e7; font-weight: 700; text-align: center; font-size: 22.7px; }
 .pdftbl tr.grp td { background: #b4c6e7; font-weight: 700; font-size: 22.7px; }
+.pdftbl tr.grp.sec td { background: #8eaadb; }
 .pdftbl td.c { text-align: center; }
 .pdftbl td.r { text-align: right; white-space: nowrap; }
 .pdftbl td.pc small { display: block; font-size: 18px; }
@@ -1507,13 +1508,19 @@ function fillWordForm(doc, projects) {
     return tc.replace(pm, () => out);
   };
   const tcs = dataTpl.match(/<w:tc>[\s\S]*?<\/w:tc>/g);
-  const order = [...(S.ref.types || [])];
-  projects.forEach(p => { if (p.type && !order.includes(p.type)) order.push(p.type); });
+  const groupRow = (text, fill) => groupTpl.replace(/(<w:t>)[^<]*(<\/w:t>)/, (m, a, b) => a + x(text) + b).replace(/w:fill="B4C6E7"/g, `w:fill="${fill}"`);
+  const totalRow = (label, list) => {
+    const sumB = list.reduce((t, p) => t + (Number(p.budget) || 0), 0), sumA = list.reduce((t, p) => t + (Number(p.awarded) || 0), 0);
+    const totals = [["", false], [[label], false], ["", false], [[fmtMoney(sumB)], false], [[fmtMoney(sumA)], false], ["", false], ["", false], ["", false]];
+    let trow = dataTpl;
+    tcs.forEach((tc, k) => { const [v, plain] = totals[k]; trow = trow.replace(tc, () => fillCell(tc, Array.isArray(v) ? v : [v], plain).replace(/<w:b\/>|<w:bCs\/>/g, "").replace(/(<w:rFonts[^>]*\/>)/g, "$1<w:b/><w:bCs/>")); });
+    return trow;
+  };
   const rows = [headRow];
-  for (const type of order) {
-    const items = projects.filter(p => p.type === type).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
-    if (!items.length) continue;
-    rows.push(groupTpl.replace(/(<w:t>)[^<]*(<\/w:t>)/, (m, a, b) => a + x(type) + b));
+  for (const sec of fundSections(projects)) {
+    rows.push(groupRow(`${sec.label} (${sec.items.length} โครงการ)`, "8EAADB"));
+    for (const { type, items } of sec.groups) {
+    rows.push(groupRow(type, "B4C6E7"));
     items.forEach((p, i) => {
       const status = String(p.status || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       const vals = [[String(i + 1), false], [[p.title], true], [[p.fund || "-"], false], [[fmtMoney(p.budget)], false], [[fmtMoney(p.awarded)], false],
@@ -1522,12 +1529,10 @@ function fillWordForm(doc, projects) {
       tcs.forEach((tc, k) => { const [v, plain] = vals[k]; row = row.replace(tc, () => fillCell(tc, Array.isArray(v) ? v : [v], plain)); });
       rows.push(row);
     });
+    }
+    rows.push(totalRow(`รวม ${sec.label} ${sec.items.length} โครงการ`, sec.items));
   }
-  const sumB = projects.reduce((t, p) => t + (Number(p.budget) || 0), 0), sumA = projects.reduce((t, p) => t + (Number(p.awarded) || 0), 0);
-  const totals = [["", false], [["รวมทั้งสิ้น " + projects.length + " โครงการ"], false], ["", false], [[fmtMoney(sumB)], false], [[fmtMoney(sumA)], false], ["", false], ["", false], ["", false]];
-  let trow = dataTpl;
-  tcs.forEach((tc, k) => { const [v, plain] = totals[k]; trow = trow.replace(tc, () => fillCell(tc, Array.isArray(v) ? v : [v], plain).replace(/<w:b\/>|<w:bCs\/>/g, "").replace(/(<w:rFonts[^>]*\/>)/g, "$1<w:b/><w:bCs/>")); });
-  rows.push(trow);
+  rows.push(totalRow("รวมทั้งสิ้น " + projects.length + " โครงการ", projects));
   return doc.slice(0, t0) + before + rows.join("") + doc.slice(t1);
 }
 $("exportWordBtn").onclick = async () => {
@@ -1565,6 +1570,24 @@ function loadScript(src, globalName) {
   if (window[globalName]) return Promise.resolve();
   return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error("lib")); document.head.append(sc); });
 }
+/* Export layout: one section per fund source and fiscal year, each split by work type */
+function typeGroups(projects) {
+  const order = [...(S.ref.types || [])];
+  projects.forEach(p => { if (p.type && !order.includes(p.type)) order.push(p.type); });
+  if (projects.some(p => !p.type)) order.push("");
+  return order.map(type => ({ type: type || "ไม่ระบุประเภท", items: projects.filter(p => (p.type || "") === type).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)) })).filter(g => g.items.length);
+}
+function fundSections(projects) {
+  const keys = [];
+  FUND_YEARS.forEach(y => FUND_KINDS.forEach(k => keys.push(`${k} พ.ศ. ${y}`)));
+  projects.forEach(p => { if (p.fund && !keys.includes(p.fund)) keys.push(p.fund); });
+  keys.push("");
+  return keys.map(f => {
+    const items = projects.filter(p => (p.fund || "") === f);
+    const label = !f ? "ไม่ระบุแหล่งเงิน" : FUNDS.includes(f) ? f : FUND_KINDS.includes(f) ? f + " (ไม่ระบุปี)" : f;
+    return { fund: f, label, items, groups: typeGroups(items) };
+  }).filter(s => s.items.length);
+}
 function formGroups(projects) {
   const order = [...(S.ref.types || [])];
   projects.forEach(p => { if (p.type && !order.includes(p.type)) order.push(p.type); });
@@ -1586,13 +1609,19 @@ async function buildPdfPages(projects, host) {
     let body = page.querySelector("tbody"); body.append(tr);
     if (fits()) return;
     tr.remove();
-    const last = body.lastElementChild;  // never leave a group heading alone at the bottom of a page
-    const carry = last && last.classList.contains("grp") ? last : null;
-    if (carry) carry.remove();
+    const carry = [];  // never leave section / group headings alone at the bottom of a page
+    while (body.lastElementChild && body.lastElementChild.classList.contains("grp")) { const el = body.lastElementChild; el.remove(); carry.unshift(el); }
     page = pdfPage(pages.length + 1); host.append(page); pages.push(page);
-    body = page.querySelector("tbody"); if (carry) body.append(carry); body.append(tr);
+    body = page.querySelector("tbody"); carry.forEach(c => body.append(c)); body.append(tr);
   };
-  for (const g of formGroups(projects)) {
+  const totalTr = (label, list) => {
+    const tr = document.createElement("tr"); tr.className = "tot";
+    tr.innerHTML = `<td></td><td>${esc(label)}</td><td></td><td class="r">${fmtMoney(list.reduce((t, p) => t + (Number(p.budget) || 0), 0))}</td><td class="r">${fmtMoney(list.reduce((t, p) => t + (Number(p.awarded) || 0), 0))}</td><td></td><td></td><td></td>`;
+    return tr;
+  };
+  for (const sec of fundSections(projects)) {
+    const sr = document.createElement("tr"); sr.className = "grp sec"; sr.innerHTML = `<td colspan="8">${esc(sec.label)} (${sec.items.length} โครงการ)</td>`; add(sr);
+    for (const g of sec.groups) {
     const gr = document.createElement("tr"); gr.className = "grp"; gr.innerHTML = `<td colspan="8">${esc(g.type)}</td>`; add(gr);
     g.items.forEach((p, i) => {
       const lines = String(p.status || "").split(/\r?\n/).map(t => t.trim()).filter(Boolean);
@@ -1600,10 +1629,10 @@ async function buildPdfPages(projects, host) {
       tr.innerHTML = `<td class="c">${i + 1}</td><td>${esc(p.title)}</td><td class="c">${esc(p.fund || "-")}</td><td class="r">${fmtMoney(p.budget)}</td><td class="r">${fmtMoney(p.awarded)}</td><td class="c pc">${progressLines(p).map((t, k) => k ? `<small>${esc(t)}</small>` : esc(t)).join("")}</td><td>${(lines.length ? lines : ["-"]).map(esc).join("<br>")}</td><td class="own">${esc(p.owner || "-")}</td>`;
       add(tr);
     });
+    }
+    add(totalTr(`รวม ${sec.label} ${sec.items.length} โครงการ`, sec.items));
   }
-  const tot = document.createElement("tr"); tot.className = "tot";
-  tot.innerHTML = `<td></td><td>รวมทั้งสิ้น ${projects.length} โครงการ</td><td></td><td class="r">${fmtMoney(projects.reduce((t, p) => t + (Number(p.budget) || 0), 0))}</td><td class="r">${fmtMoney(projects.reduce((t, p) => t + (Number(p.awarded) || 0), 0))}</td><td></td><td></td><td></td>`;
-  add(tot);
+  add(totalTr(`รวมทั้งสิ้น ${projects.length} โครงการ`, projects));
   return pages;
 }
 $("exportPdfBtn").onclick = async () => {
