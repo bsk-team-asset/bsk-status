@@ -503,6 +503,102 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .card .st { font-size: .86rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; max-height: calc(4.65em + 2px); padding-bottom: 0; }
 .card .foot { align-items: flex-end; }
 .donetoggle { margin-top: 14px; }
+
+/* ================= dashboard skin: dark sidebar, white top bar, solid cards, coloured tiles, charts ================= */
+:root { --side: #1f1a4d; --side-fg: #ecebff; --side-mute: rgba(236,235,255,.62);
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #8d93a5; --bar: #257de0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --side: #14112f;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #7d8296; --bar: #338ced; } }
+:root[data-theme="dark"] { --side: #14112f;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #7d8296; --bar: #338ced; }
+body { background: #f2f2f8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { background: #0f0e22; } }
+:root[data-theme="dark"] body { background: #0f0e22; }
+body::after { display: none; }
+.glass, .tablebox, .side, .card, .empty, .drawer, .filters select, .searchbox {
+  background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(30,25,80,.06); }
+.drawer { background: var(--surface); }
+
+/* sidebar */
+.shell { padding: 0; gap: 0; grid-template-columns: 250px minmax(0, 1fr); }
+.sidenav { background: var(--side); color: var(--side-fg); border: 0; border-radius: 0; box-shadow: none; top: 0; height: 100vh; padding: 20px 14px; }
+.sidenav .brand-txt small, .sidenav .nav-h { color: var(--side-mute); }
+.sidenav .nav a { color: var(--side-mute); }
+.sidenav .nav a:hover { background: rgba(255,255,255,.08); color: var(--side-fg); }
+.sidenav .nav a[aria-current="page"] { background: #ffffff; color: #1f1a4d; box-shadow: none; }
+.sidenav .cnt { background: rgba(255,255,255,.14); color: var(--side-fg); }
+.sidenav .nav a[aria-current="page"] .cnt { background: #ece9ff; color: #1f1a4d; }
+.sidenav .me-card { background: rgba(255,255,255,.08); }
+.sidenav .me-txt small { color: var(--side-mute); }
+.foot-btns .theme, .foot-btns .logout { background: rgba(255,255,255,.1); border-color: transparent; color: var(--side-fg); }
+.foot-btns .theme:hover, .foot-btns .logout:hover { background: rgba(255,255,255,.18); }
+.content { padding: 0 24px 28px; gap: 16px; }
+.topbar { background: var(--surface); border-bottom: 1px solid var(--line); margin: 0 -24px; padding: 14px 24px; }
+.topbar h1 { font-size: 1.55rem; }
+
+/* coloured tiles */
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.tile { --tc: #5b45d6; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 0; color: #fff; text-align: left;
+  font: inherit; cursor: pointer; background: var(--tc); box-shadow: 0 8px 18px -12px var(--tc); min-width: 0; }
+.tile:hover { filter: brightness(1.06); }
+.tile[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--tc); }
+.tile .ti { width: 40px; height: 40px; border-radius: 10px; background: rgba(255,255,255,.18); display: grid; place-items: center; flex: none; }
+.tile svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tile .tt { display: grid; gap: 1px; min-width: 0; }
+.tile b { font-family: var(--font-display); font-weight: 400; font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile .tt > span { font-weight: 600; font-size: .86rem; line-height: 1.3; }
+.tile small { font-size: .75rem; opacity: .88; }
+.tile .tf { font-weight: 600; opacity: 1; }
+.t-purple { --tc: #5b45d6; } .t-teal { --tc: #0d8a7c; } .t-slate { --tc: #545e70; } .t-violet { --tc: #7a3fd1; }
+.t-blue { --tc: #1f6bcc; } .t-green { --tc: #16853f; } .t-cyan { --tc: #0b7896; } .t-red { --tc: #d1264c; }
+
+/* charts */
+.charthead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.charthead h2 { font-size: 1.2rem; }
+.charthead h2 small { font-family: var(--font-body); font-size: .78rem; color: var(--muted); margin-left: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.seg button { font: inherit; font-size: .82rem; border: 0; background: transparent; padding: 6px 12px; color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ccard { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(30,25,80,.06); min-width: 0; }
+.ccard h3 { font-size: 1.02rem; margin: 0 0 12px; }
+.ccard h3 small { font-family: var(--font-body); font-size: .74rem; color: var(--muted); margin-left: 4px; }
+.hbars { display: grid; gap: 2px; }
+.hb { display: grid; grid-template-columns: minmax(0, 168px) minmax(0, 1fr) 3.2em; align-items: center; gap: 10px; font: inherit; font-size: .8rem;
+  background: transparent; border: 0; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: var(--fg); text-align: left; }
+.hb:hover { background: var(--accent-soft); }
+.hb[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.hl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.ht { height: 14px; border-left: 1px solid var(--line); }
+.ht i { display: block; height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
+.hb em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.donut { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: center; }
+.donut svg { width: 100%; height: auto; }
+.donut path { stroke: var(--surface); stroke-width: 2; cursor: pointer; }
+.donut path.dim { opacity: .28; }
+.donut .dv { font-family: var(--font-display); font-size: 22px; fill: var(--fg); }
+.donut .du { font-size: 10px; fill: var(--muted); }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.legend button { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; font: inherit; font-size: .8rem;
+  background: transparent; border: 0; padding: 3px 6px; border-radius: 6px; color: var(--fg); cursor: pointer; text-align: left; }
+.legend button:hover:not(:disabled) { background: var(--accent-soft); }
+.legend button:disabled { cursor: default; }
+.legend button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.legend i { width: 10px; height: 10px; border-radius: 3px; }
+.legend span { line-height: 1.3; overflow-wrap: anywhere; }
+.legend b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ccard .byyear { margin-top: 0; }
+@media (max-width: 1280px) { .charts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .charts .ccard:last-child { grid-column: 1 / -1; } }
+@media (max-width: 1000px) {
+  .shell { grid-template-columns: minmax(0, 1fr); padding: 0 0 calc(92px + env(safe-area-inset-bottom, 0px)); gap: 0; }
+  .sidenav { height: auto; position: static; border-radius: 0; padding: 10px 14px; }
+  .content { padding: 0 12px 20px; }
+  .topbar { margin: 0 -12px; padding: 12px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile { padding: 12px; gap: 10px; } .tile .ti { width: 34px; height: 34px; } .tile b { font-size: 1.55rem; }
+  .charts { grid-template-columns: minmax(0, 1fr); } .charts .ccard:last-child { grid-column: auto; }
+}
+@media (max-width: 520px) { .donut { grid-template-columns: 1fr; } .donut svg { max-width: 180px; justify-self: center; } .hb { grid-template-columns: minmax(0, 128px) minmax(0, 1fr) 3em; } }
 /* PDF pages are laid out off screen, then captured */
 .pdfhost { position: fixed; left: -12000px; top: 0; z-index: -1; pointer-events: none; }
 .pdfpage { position: relative; width: 1123px; height: 794px; background: #fff; color: #000; overflow: hidden; margin-bottom: 20px;
@@ -554,7 +650,10 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
         <div class="bar-actions"><button class="btn ghost" id="exportWordBtn" type="button" hidden>Export Word</button><button class="btn ghost" id="exportPdfBtn" type="button" hidden>Export PDF</button><button class="btn" id="addTopBtn" type="button">+ เพิ่มโครงการ</button></div>
       </div>
       <div class="kpis" id="kpis"></div>
-      <div class="stagecard glass">
+      <div class="charthead"><h2>กราฟสรุป <small>กดแท่งหรือส่วนของกราฟเพื่อกรองรายการ</small></h2>
+        <div class="seg" role="group" aria-label="แสดงกราฟเป็น"><button type="button" data-by="n">จำนวนงาน</button><button type="button" data-by="sum">วงเงิน (ล้านบาท)</button></div></div>
+      <div class="charts" id="charts"></div>
+      <div class="stagecard glass" hidden>
         <div class="sbar" id="sbar" aria-hidden="true"></div>
         <div class="pipe" id="pipe" role="group" aria-label="กรองตามขั้นตอน"></div>
       </div>
@@ -888,7 +987,7 @@ const stageVars = k => `--c: var(--${k}); --cb: var(--${k}-bg)`;
 const $ = id => document.getElementById(id);
 const S = { projects: [], ref: { types: [], staff: [] }, loaded: false, db: null, user: null, me: null,
   stage: null, q: "", type: "", owner: "", staff: null, editing: null, canEdit: false };
-try { S.staff = localStorage.getItem("bsk-staff"); S.showDone = localStorage.getItem("bsk-showdone") === "1"; } catch {}
+try { S.chartBy = localStorage.getItem("bsk-chartby") || "n"; S.staff = localStorage.getItem("bsk-staff"); S.showDone = localStorage.getItem("bsk-showdone") === "1"; } catch {}
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function toast(m) { const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2400); }
@@ -993,11 +1092,13 @@ addEventListener("hashchange", route);
 
 // ---------- overview ----------
 const isPaid = p => p.progress === "paid";
+/* chart bucket: the chosen step, else the first step of the stage */
+const progKey = p => STEP[p.progress] ? p.progress : STAGE_STEP[p.stage] || (p.stage === "plan" ? "plan" : "none");
 function filtered() {
   const q = S.q.trim().toLowerCase();
   return sorted(S.projects).filter(p =>
     (!S.stage || (S.stage === "due" ? isDueAlert(p) : S.stage === "paid" ? isPaid(p) : S.stage === "none" ? !SI.hasOwnProperty(p.stage) : p.stage === S.stage)) &&
-    (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : S.fund.startsWith("year:") ? fundYear(p.fund) === +S.fund.slice(5) : S.fund === "noyear" ? !fundYear(p.fund) : p.fund === S.fund)) &&
+    (!S.prog || progKey(p) === S.prog) && (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : S.fund.startsWith("year:") ? fundYear(p.fund) === +S.fund.slice(5) : S.fund === "noyear" ? !fundYear(p.fund) : p.fund === S.fund)) &&
     (!q || (p.title + " " + p.status).toLowerCase().includes(q)))
     .sort((a, b) => doneLast(a, b) || (S.sort === "budget" ? ((Number(b.budget) || -1) - (Number(a.budget) || -1))
       : S.sort === "due" ? ((a.due && a.stage !== "done" ? daysLeft(a) : 1e9) - (b.due && b.stage !== "done" ? daysLeft(b) : 1e9))
@@ -1111,17 +1212,73 @@ function renderKpis(P) {
       <div class="yh" role="row"><span>ปี</span><span>เงินงบประมาณ</span><span>เงินนอกงบประมาณ</span></div>
       ${byYear.map(r => `<div class="yr" role="row"><button type="button" class="yl" data-fy="${r.key}" aria-pressed="${S.fund === r.key}" title="รวม ${baht(r.total)} บาท | ${r.n} โครงการ">${esc(r.label)}</button>${r.kinds.map(c => fb(c)).join("")}</div>`).join("")}
       <div class="yr yt" role="row"><span class="yl">รวม</span>${kindTot.map(c => fb(c, "tot")).join("")}</div></div>` : "";
-  const paid = P.filter(isPaid), paidSum = paid.reduce((t, p) => t + (Number(p.awarded) || Number(p.budget) || 0), 0);
-  $("kpis").innerHTML = `
-    <div class="kpi glass"><span>โครงการทั้งหมด</span><b>${total}</b><small>อัปเดตใน 7 วัน ${week} โครงการ</small></div>
-    <div class="kpi glass"><span>ลงนาม / บริหารสัญญา</span><b>${contract}</b><small>${total ? Math.round(contract / total * 100) : 0}% ของทั้งหมด</small></div>
-    <button type="button" class="kpi glass alert" id="kpiDue" aria-pressed="${S.stage === "due"}"><span>เกิน / ครบกำหนดใน 7 วัน</span><b>${alert}</b><small>${alert ? "กดเพื่อดูรายการ" : "ไม่มีงานเร่ง"}</small></button>
-    <div class="kpi glass kpi-budget"><span>วงเงินงบประมาณรวม (บาท)</span><b>${money}</b><small>${awSum ? `จัดซื้อ/จ้างแล้ว ${short(awSum)} บาท` : `ระบุแล้ว ${withB.length} จาก ${total} โครงการ`}</small>
-      ${yearTable}</div>`;
-  document.querySelectorAll(".byyear [data-fy]").forEach(b => b.onclick = () => { S.fund = S.fund === b.dataset.fy ? "" : b.dataset.fy; renderOverview(); });
-  $("kpiDue").onclick = () => { S.stage = S.stage === "due" ? null : "due"; render(); };
-  $("kpis").insertAdjacentHTML("beforeend", `<button type="button" class="kpi glass alert paid" id="kpiPaid" aria-pressed="${S.stage === "paid"}"><span>เบิกจ่ายแล้ว</span><b>${paid.length}</b><small>${paid.length ? `รวม ${short(paidSum)} บาท` : "ยังไม่มีโครงการที่เบิกจ่าย"}</small></button>`);
-  $("kpiPaid").onclick = () => { S.stage = S.stage === "paid" ? null : "paid"; render(); };
+  const mil = v => (v / 1e6).toLocaleString("th-TH", { maximumFractionDigits: 2 });
+  const ICON = {
+    layers: '<path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 18 10 5 10-5" opacity=".6"/>',
+    coins: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2s1 1.7 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v2m0 8v2"/>',
+    plan: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m8-4v4M4 10h16"/>',
+    doc: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+    cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/>',
+    pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  };
+  const pct = n => total ? (n / total * 100).toLocaleString("th-TH", { maximumFractionDigits: 1 }) + "%" : "0%";
+  const ofStage = k => P.filter(p => p.stage === k);
+  const paidN = P.filter(isPaid).length, alertList = P.filter(isDueAlert);
+  const tiles = [
+    { key: null, c: "t-purple", icon: "layers", n: total, label: "โครงการทั้งหมด", sub: `อัปเดตใน 7 วัน ${week} โครงการ`, foot: "กดเพื่อล้างตัวกรอง" },
+    { key: null, c: "t-teal", icon: "coins", n: mil(sum), label: "วงเงินงบประมาณรวม (ล้านบาท)", sub: `เฉลี่ย ${baht(Math.round(withB.length ? sum / withB.length : 0))} บาทต่องาน`, foot: awSum ? `จัดซื้อ/จ้างแล้ว ${mil(awSum)} ล้านบาท` : "" },
+    ...[["plan", "t-slate", "plan"], ["tor", "t-violet", "doc"], ["procure", "t-blue", "cart"], ["contract", "t-green", "pen"], ["done", "t-cyan", "check"]].map(([k, c, icon]) => {
+      const L = ofStage(k), st = STAGES[SI[k]];
+      return { key: k, c, icon, n: L.length, label: st.label, sub: k === "done" ? `เบิกจ่ายแล้ว ${paidN} โครงการ` : `${pct(L.length)} ของทั้งหมด`, foot: `วงเงินรวม ${mil(sumOf(L))} ล้านบาท` };
+    }),
+    { key: "due", c: "t-red", icon: "clock", n: alertList.length, label: "เกิน / ครบกำหนดใน 7 วัน", sub: alertList.length ? "กดเพื่อดูรายการ" : "ไม่มีงานเร่ง", foot: alertList.length ? `เกินกำหนดแล้ว ${alertList.filter(p => daysLeft(p) < 0).length} โครงการ` : "" },
+  ];
+  $("kpis").innerHTML = tiles.map((x, i) => `<button type="button" class="tile ${x.c}" data-tile="${i}" aria-pressed="${x.key ? S.stage === x.key : false}">
+      <span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[x.icon]}</svg></span>
+      <span class="tt"><b>${x.n}</b><span>${esc(x.label)}</span><small>${esc(x.sub)}</small>${x.foot ? `<small class="tf">${esc(x.foot)}</small>` : ""}</span></button>`).join("");
+  $("kpis").querySelectorAll("[data-tile]").forEach(b => b.onclick = () => {
+    const x = tiles[+b.dataset.tile];
+    if (!x.key) { S.stage = null; S.prog = null; S.type = ""; S.fund = ""; S.owner = ""; S.method = ""; }
+    else S.stage = S.stage === x.key ? null : x.key;
+    render();
+  });
+
+  // ---- charts: progress (bars), work type (donut), budget by fiscal year (table) ----
+  const by = S.chartBy === "sum" ? "sum" : "n";
+  document.querySelectorAll(".charthead [data-by]").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.by === by)); b.onclick = () => { S.chartBy = b.dataset.by; try { localStorage.setItem("bsk-chartby", S.chartBy); } catch {} renderKpis(S.projects); }; });
+  const val = L => by === "sum" ? sumOf(L) : L.length;
+  const fmt = v => by === "sum" ? mil(v) : String(v);
+  const unit = by === "sum" ? "ล้านบาท" : "โครงการ";
+  const buckets = [{ key: "plan", label: "0% วางแผน" }, ...STEPS.map(s => ({ key: s.key, label: `${s.pct}% ${s.label}` }))];
+  if (P.some(p => progKey(p) === "none")) buckets.push({ key: "none", label: "ยังไม่ระบุขั้นตอน" });
+  buckets.forEach(b => { b.list = P.filter(p => progKey(p) === b.key); b.v = val(b.list); });
+  const max = Math.max(1e-9, ...buckets.map(b => b.v));
+  const bars = `<div class="ccard"><h3>ความคืบหน้าตามการดำเนินการ <small>${unit}</small></h3>
+    <div class="hbars">${buckets.map(b => `<button type="button" class="hb" data-prog="${b.key}" aria-pressed="${S.prog === b.key}" title="${esc(b.label)}: ${b.list.length} โครงการ | ${baht(sumOf(b.list))} บาท">
+      <span class="hl">${esc(b.label)}</span><span class="ht"><i style="width:${b.v ? Math.max(1.5, b.v / max * 100) : 0}%"></i></span><em>${fmt(b.v)}</em></button>`).join("")}</div></div>`;
+
+  const MAXSLICE = 7, slices = [];
+  const toOther = L => { const o = slices.find(s => s.key === "__other"); if (o) o.list = o.list.concat(L); else slices.push({ key: "__other", label: "อื่น ๆ", list: L, slot: 8 }); };
+  typeList().forEach(ty => { const L = P.filter(p => p.type === ty); if (!L.length) return; if (slices.length < MAXSLICE) slices.push({ key: ty, label: ty, list: L, slot: slices.length + 1 }); else toOther(L); });
+  { const L = P.filter(p => !p.type); if (L.length) toOther(L); }
+  slices.forEach(s => s.v = val(s.list));
+  const tot = slices.reduce((t, s) => t + s.v, 0);
+  let a0 = -Math.PI / 2; const R = 70, r0 = 44, C = 90;
+  const pt = (r, a) => `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`;
+  const arc = (a1, a2) => { const big = a2 - a1 > Math.PI ? 1 : 0; return `M${pt(R, a1)} A${R} ${R} 0 ${big} 1 ${pt(R, a2)} L${pt(r0, a2)} A${r0} ${r0} 0 ${big} 0 ${pt(r0, a1)} Z`; };
+  const paths = tot ? slices.filter(s => s.v).map(s => { const a = s.v / tot * Math.PI * 2, a1 = a0; a0 += a;
+    const d = s.v === tot ? `${arc(-Math.PI / 2, Math.PI / 2 - 0.0001)} ${arc(Math.PI / 2, Math.PI * 1.5 - 0.0001)}` : arc(a1, a0);
+    return `<path d="${d}" fill="var(--s${s.slot})" class="${S.type && S.type !== s.key ? "dim" : ""}" data-type="${esc(s.key)}"><title>${esc(s.label)}: ${s.list.length} โครงการ | ${baht(sumOf(s.list))} บาท</title></path>`; }).join("") : "";
+  const donut = `<div class="ccard"><h3>ประเภทงาน <small>${unit}</small></h3><div class="donut">
+    <svg viewBox="0 0 180 180" role="img" aria-label="สัดส่วนตามประเภทงาน">${paths}<text x="90" y="90" text-anchor="middle" class="dv">${fmt(tot)}</text><text x="90" y="108" text-anchor="middle" class="du">${unit}</text></svg>
+    <ul class="legend">${slices.map(s => `<li><button type="button" data-type="${esc(s.key)}" aria-pressed="${S.type === s.key}"${s.key === "__other" ? " disabled" : ""}><i style="background:var(--s${s.slot})"></i><span>${esc(s.label)}</span><b>${fmt(s.v)}</b></button></li>`).join("")}</ul></div></div>`;
+  const years = `<div class="ccard"><h3>วงเงินแยกตามปีงบประมาณ <small>ล้านบาท</small></h3>${yearTable || '<p class="muted">ยังไม่มีโครงการที่ระบุแหล่งเงินและปี</p>'}</div>`;
+  $("charts").innerHTML = bars + donut + years;
+  $("charts").querySelectorAll("[data-prog]").forEach(b => b.onclick = () => { S.prog = S.prog === b.dataset.prog ? null : b.dataset.prog; renderOverview(); });
+  $("charts").querySelectorAll("[data-type]").forEach(b => b.onclick = () => { const k = b.dataset.type; if (k === "__other") return; S.type = S.type === k ? "" : k; renderOverview(); });
+  $("charts").querySelectorAll(".byyear [data-fy]").forEach(b => b.onclick = () => { S.fund = S.fund === b.dataset.fy ? "" : b.dataset.fy; renderOverview(); });
   const seg = STAGES.map(s => [s.key, P.filter(p => p.stage === s.key).length]);
   const other = total - seg.reduce((t, x) => t + x[1], 0);
   if (other > 0) seg.push(["none", other]);
