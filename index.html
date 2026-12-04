@@ -503,6 +503,11 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .card .st { font-size: .86rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; max-height: calc(4.65em + 2px); padding-bottom: 0; }
 .card .foot { align-items: flex-end; }
 .donetoggle { margin-top: 14px; }
+.tylist li { flex-wrap: wrap; }
+.tylist .nm { display: grid; gap: 1px; }
+.tylist .tyc { color: var(--muted); font-size: .78rem; }
+.tylist .hd { justify-self: start; width: max-content; }
+.tylist input { flex: 1 1 200px; min-width: 0; font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 
 /* ================= dashboard skin: dark sidebar, white top bar, solid cards, coloured tiles, charts ================= */
 :root { --side: #1f1a4d; --side-fg: #ecebff; --side-mute: rgba(236,235,255,.62);
@@ -647,7 +652,7 @@ body::after { display: none; }
     <div class="ov">
       <div class="toolbar">
         <label class="searchbox glass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input type="search" id="q" placeholder="ค้นหาโครงการ เจ้าหน้าที่ หรือสถานะ" aria-label="ค้นหา"></label>
-        <div class="bar-actions"><button class="btn ghost" id="exportWordBtn" type="button" hidden>Export Word</button><button class="btn ghost" id="exportPdfBtn" type="button" hidden>Export PDF</button><button class="btn" id="addTopBtn" type="button">+ เพิ่มโครงการ</button></div>
+        <div class="bar-actions"><button class="btn ghost" id="typesBtn" type="button" hidden>ประเภทงาน</button><button class="btn ghost" id="exportWordBtn" type="button" hidden>Export Word</button><button class="btn ghost" id="exportPdfBtn" type="button" hidden>Export PDF</button><button class="btn" id="addTopBtn" type="button">+ เพิ่มโครงการ</button></div>
       </div>
       <div class="kpis" id="kpis"></div>
       <div class="charthead"><h2>กราฟสรุป <small>กดแท่งหรือส่วนของกราฟเพื่อกรองรายการ</small></h2>
@@ -755,6 +760,16 @@ body::after { display: none; }
   <label class="field"><span>สถานะล่าสุด</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea></label>
   <p class="err" id="aErr" role="alert"></p>
   <div class="actions"><button class="btn" type="submit" id="aSave">เพิ่มโครงการ</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
+</form>
+
+<form class="drawer" id="types" hidden aria-labelledby="tyTitle">
+  <h2 id="tyTitle">จัดการประเภทงาน</h2>
+  <p class="muted" style="margin:0;font-size:0.88rem">เปลี่ยนชื่อประเภทแล้ว ทุกโครงการที่ใช้ชื่อเดิมจะเปลี่ยนตามในชีต ถ้าเปลี่ยนเป็นชื่อที่มีอยู่แล้วจะเป็นการรวมสองประเภท ลบได้เฉพาะประเภทที่ไม่มีโครงการใช้</p>
+  <div class="field"><span>เพิ่มประเภทใหม่</span><div class="pinrow"><input type="text" id="tyNew" maxlength="60" placeholder="เช่น งานจัดซื้อครุภัณฑ์"><button class="btn ghost sm" type="button" id="tyAdd">เพิ่ม</button></div></div>
+  <p class="err" id="tyErr" role="alert"></p>
+  <ul class="pinlist tylist" id="tyList"></ul>
+  <datalist id="tyNames"></datalist>
+  <div class="actions"><button class="btn ghost" type="button" data-close>ปิด</button></div>
 </form>
 
 <form class="drawer" id="exp" hidden aria-labelledby="eTitle">
@@ -948,13 +963,15 @@ const API_URL = "https://script.google.com/macros/s/AKfycbzOxQmm1DNmWkk05eGNZ92K
   async function transfer(req) { await call("transfer", req); await refresh(); }
   async function deleteProject(id) { await call("deleteProject", { id }); await refresh(); }
   async function addType(name) { await call("addType", { name }); }
+  async function renameType(from, to) { const j = await call("renameType", { from, to }); await refresh(); return j; }
+  async function removeType(name) { await call("removeType", { name }); await refresh(); }
   const admin = {
     async list() { return (await call("users")).users; },
     async setPin(name, newPin, isAdmin) { await call("setPin", { name, newPin, admin: isAdmin }); },
     async removePin(name) { await call("removePin", { name }); },
     async removeStaff(name) { await call("removeStaff", { name }); await refresh(); },
   };
-  const db = { collection, doc, transfer, deleteProject, addType, admin };
+  const db = { collection, doc, transfer, deleteProject, addType, renameType, removeType, admin };
   const user = { staffName: async () => myName, id: async () => "web", isOwner: async () => role === "admin", canEdit: async () => role === "admin", can: async () => true };
   const downloads = { async save({ filename, data }) {
     const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
@@ -1058,8 +1075,10 @@ function methodList(extra) { const set = new Set(S.ref.methods || []); S.project
 function staffList() {
   const set = new Set(S.ref.staff || []); S.projects.forEach(p => p.owner && set.add(p.owner)); return [...set];
 }
+/* ประเภทงานมาตรฐาน: always offered first; anyone may add more */
+const STD_TYPES = ["งานปรับปรุงซ่อมแซม (งบลงทุน)", "งานจ้างออกแบบ/ที่ปรึกษา", "งานจ้างเหมาบริการ (งบดำเนินงาน)", "งานจัดซื้อวัสดุ"];
 function typeList() {
-  const set = new Set(S.ref.types || []); S.projects.forEach(p => p.type && set.add(p.type)); return [...set];
+  const set = new Set(STD_TYPES); (S.ref.types || []).forEach(x => set.add(x)); S.projects.forEach(p => p.type && set.add(p.type)); return [...set];
 }
 /* Finished work (stage แล้วเสร็จ or 100% เบิกจ่ายเงินแล้ว) always sorts below open work */
 const isFinished = p => p.stage === "done" || p.progress === "paid";
@@ -1459,7 +1478,7 @@ dpBuild("uDue"); dpBuild("aDue");
 
 // ---------- drawers ----------
 let lastFocus = null;
-const DRAWERS = ["detail", "upd", "add", "xfer", "staffAdd", "pins", "exp"];
+const DRAWERS = ["detail", "upd", "add", "xfer", "staffAdd", "pins", "exp", "types"];
 function openDrawer(id) { lastFocus = document.activeElement; DRAWERS.forEach(d => $(d).hidden = d !== id); $("scrim").hidden = false; }
 function closeDrawers() { DRAWERS.forEach(d => $(d).hidden = true); $("scrim").hidden = true; lastFocus && lastFocus.focus && lastFocus.focus(); }
 $("scrim").onclick = closeDrawers;
@@ -1922,6 +1941,46 @@ $("ePdf").onclick = expRun(runExportPdf);
 $("exportWordBtn").onclick = openExport;
 $("exportPdfBtn").onclick = openExport;
 
+// ---------- manage work types (head only) ----------
+const tyErr = err => err && err.code === "bad_action" ? "ต้องอัปเดตโค้ด Apps Script เป็นเวอร์ชันใหม่ก่อน" : (err && err.msg) || "บันทึกไม่สำเร็จ ลองอีกครั้ง";
+function renderTypes() {
+  const cnt = {}; S.projects.forEach(p => { if (p.type) cnt[p.type] = (cnt[p.type] || 0) + 1; });
+  const list = typeList();
+  $("tyNames").innerHTML = list.map(n => `<option value="${esc(n)}">`).join("");
+  $("tyList").innerHTML = list.map(n => `<li data-name="${esc(n)}"><span class="nm">${esc(n)}${STD_TYPES.includes(n) ? ' <span class="hd">มาตรฐาน</span>' : ""}<small class="tyc">${cnt[n] || 0} โครงการ</small></span>
+      ${cnt[n] ? `<button type="button" data-ren>เปลี่ยนชื่อ</button>` : ""}${!cnt[n] && !STD_TYPES.includes(n) ? `<button type="button" data-rm>ลบ</button>` : ""}</li>`).join("");
+  $("tyList").querySelectorAll("[data-ren]").forEach(b => b.onclick = () => {
+    const li = b.closest("li"), from = li.dataset.name;
+    li.innerHTML = `<input type="text" list="tyNames" maxlength="60" value="${esc(from)}" aria-label="ชื่อใหม่ของ ${esc(from)}"><button type="button" data-save>บันทึก</button><button type="button" data-cancel>ยกเลิก</button>`;
+    const inp = li.querySelector("input"); inp.focus(); inp.select();
+    li.querySelector("[data-cancel]").onclick = renderTypes;
+    li.querySelector("[data-save]").onclick = async e => {
+      const to = inp.value.trim().replace(/\s+/g, " ");
+      if (!to || to === from) { renderTypes(); return; }
+      e.currentTarget.disabled = true; $("tyErr").textContent = "";
+      try { const j = await S.db.renameType(from, to); toast(`เปลี่ยน “${from}” เป็น “${to}” แล้ว ${j && j.moved != null ? j.moved + " โครงการ" : ""}`); if (S.type === from) S.type = to; renderTypes(); }
+      catch (err) { $("tyErr").textContent = tyErr(err); e.currentTarget.disabled = false; }
+    };
+  });
+  $("tyList").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    const name = b.closest("li").dataset.name;
+    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "กดอีกครั้งเพื่อยืนยัน"; return; }
+    b.disabled = true; $("tyErr").textContent = "";
+    try { await S.db.removeType(name); S.ref = { ...S.ref, types: (S.ref.types || []).filter(x => x !== name) }; toast(`ลบประเภท “${name}” แล้ว`); renderTypes(); }
+    catch (err) { $("tyErr").textContent = tyErr(err); b.disabled = false; }
+  });
+}
+$("typesBtn").onclick = () => { $("tyNew").value = ""; $("tyErr").textContent = ""; renderTypes(); openDrawer("types"); };
+$("tyAdd").onclick = async () => {
+  const name = $("tyNew").value.trim().replace(/\s+/g, " ");
+  if (!name) { $("tyErr").textContent = "กรุณาพิมพ์ชื่อประเภทงาน"; return; }
+  if (typeList().includes(name)) { $("tyErr").textContent = `มีประเภท “${name}” อยู่แล้ว`; return; }
+  $("tyAdd").disabled = true; $("tyErr").textContent = "";
+  try { await S.db.addType(name); S.ref = { ...S.ref, types: [...(S.ref.types || []), name] }; $("tyNew").value = ""; toast(`เพิ่มประเภท “${name}” แล้ว`); renderTypes(); render(); }
+  catch (err) { $("tyErr").textContent = tyErr(err); }
+  finally { $("tyAdd").disabled = false; }
+};
+
 // ---------- data ----------
 function render() {
   const P = S.projects;
@@ -1933,7 +1992,7 @@ function note(msg) { $("notice").hidden = !msg; $("notice").textContent = msg ||
 async function start() {
   route();
   const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
-  S.db = db; S.user = user;
+  S.db = db; S.user = user; if (db && db.renameType) $("typesBtn").hidden = false;
   if (!db) { S.loaded = true; note("เชื่อมต่อ Apps Script ไม่ได้ ตรวจ URL ในไฟล์ index.html"); render(); return; }
   try { S.me = user ? await user.id() : null; } catch {}
   try { if (user && ((await user.isOwner()) || (await user.canEdit()))) { S.canEdit = true; $("exportWordBtn").hidden = false; $("exportPdfBtn").hidden = false; } } catch {}
