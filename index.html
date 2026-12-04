@@ -667,6 +667,7 @@ body::after { display: none; }
         <select id="fOwner" aria-label="ผู้รับผิดชอบ"></select>
         <select id="fMethod" aria-label="วิธีการ"></select>
         <select id="fFund" aria-label="แหล่งเงิน"></select>
+        <select id="fBType" aria-label="ประเภทงบประมาณ"></select>
         <select id="fSort" aria-label="เรียงลำดับ"><option value="">เรียงตามอัปเดตล่าสุด</option><option value="due">เรียงตามวันส่งมอบที่ใกล้ที่สุด</option><option value="budget">เรียงตามวงเงินงบประมาณมากไปน้อย</option><option value="order">เรียงตามลำดับในชีต</option></select>
         <span class="count" id="count"></span>
       </div>
@@ -736,6 +737,7 @@ body::after { display: none; }
   <div class="field"><span>ประเภทงาน</span><select id="uType" aria-label="ประเภทงาน"></select>
     <input type="text" id="uTypeNew" maxlength="60" placeholder="พิมพ์ชื่อประเภทงานใหม่ เช่น งานซ่อมบำรุง" hidden></div>
   <label class="field"><span>วิธีการ</span><select id="uMethod"></select></label>
+  <label class="field"><span>ประเภทงบประมาณ</span><select id="uBType"></select></label>
   <label class="field"><span>แหล่งเงิน</span><select id="uFund"></select></label>
   <label class="field"><span>ผู้รับผิดชอบ</span><select id="uOwner"></select></label>
   <p class="err" id="uErr" role="alert"></p>
@@ -748,14 +750,15 @@ body::after { display: none; }
   <div class="field"><span>2. ประเภทงาน</span><select id="aType" aria-label="ประเภทงาน"></select>
     <input type="text" id="aTypeNew" maxlength="60" placeholder="พิมพ์ชื่อประเภทงานใหม่ เช่น งานซ่อมบำรุง" hidden></div>
   <label class="field"><span>3. วงเงินงบประมาณ (บาท)</span><input type="text" id="aBudget" inputmode="decimal" placeholder="เช่น 1,250,000"></label>
-  <label class="field"><span>4. แหล่งเงิน</span><select id="aFund"></select></label>
-  <label class="field"><span>5. วงเงินที่จัดซื้อ/จัดจ้าง (บาท)</span><input type="text" id="aAwarded" inputmode="decimal" placeholder="เช่น 1,190,000"></label>
-  <label class="field"><span>6. วิธีการ</span><select id="aMethod"></select></label>
-  <label class="field"><span>7. ความก้าวหน้าของงาน</span><select id="aProg"></select><small>เลือกแล้วขั้นตอนด้านล่างจะเปลี่ยนตามให้</small></label>
+  <label class="field"><span>4. ประเภทงบประมาณ</span><select id="aBType"></select></label>
+  <label class="field"><span>5. แหล่งเงิน</span><select id="aFund"></select></label>
+  <label class="field"><span>6. วงเงินที่จัดซื้อ/จัดจ้าง (บาท)</span><input type="text" id="aAwarded" inputmode="decimal" placeholder="เช่น 1,190,000"></label>
+  <label class="field"><span>7. วิธีการ</span><select id="aMethod"></select></label>
+  <label class="field"><span>8. ความก้าวหน้าของงาน</span><select id="aProg"></select><small>เลือกแล้วขั้นตอนด้านล่างจะเปลี่ยนตามให้</small></label>
   <div class="field"><span>ขั้นตอน</span><div class="opts" id="aStages"></div></div>
-  <div class="field" id="aDueField"><span>8. วันครบกำหนดส่งมอบ</span><input type="hidden" id="aDue"></div>
-  <label class="field"><span>9. ผู้รับผิดชอบ</span><select id="aOwner"></select></label>
-  <label class="field"><span>10. หมายเหตุ</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea><small>ข้อความนี้จะแสดงเป็นสถานะล่าสุดของโครงการ</small></label>
+  <div class="field" id="aDueField"><span>9. วันครบกำหนดส่งมอบ</span><input type="hidden" id="aDue"></div>
+  <label class="field"><span>10. ผู้รับผิดชอบ</span><select id="aOwner"></select></label>
+  <label class="field"><span>11. หมายเหตุ</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea><small>ข้อความนี้จะแสดงเป็นสถานะล่าสุดของโครงการ</small></label>
   <p class="err" id="aErr" role="alert"></p>
   <div class="actions"><button class="btn" type="submit" id="aSave">เพิ่มโครงการ</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
 </form>
@@ -1057,6 +1060,14 @@ const FUND_YEARS = [2569, 2570, 2571, 2572, 2573, 2574, 2575];
 const FUNDS = FUND_KINDS.flatMap(k => FUND_YEARS.map(y => `${k} พ.ศ. ${y}`));
 const fundYear = f => { const m = String(f || "").match(/พ\.ศ\. (\d{4})$/); return m ? +m[1] : null; };
 const fundKind = f => FUND_KINDS.find(k => f === k || String(f || "").startsWith(k + " ")) || "";
+/* ประเภทงบประมาณ */
+const BUDGET_TYPES = ["งบลงทุน (ค่าที่ดินและสิ่งก่อสร้าง)", "งบลงทุน (ค่าครุภัณฑ์)", "งบดำเนินงาน (ค่าใช้สอย)"];
+function fillBudgetTypeSelect(sel, current) {
+  sel.replaceChildren(new Option("— ยังไม่ระบุ —", ""));
+  BUDGET_TYPES.forEach(b => sel.append(new Option(b, b)));
+  if (current && !BUDGET_TYPES.includes(current)) sel.append(new Option(current, current));
+  sel.value = current || "";
+}
 function fillFundSelect(sel, current) {
   sel.replaceChildren(new Option("— ยังไม่ระบุ —", ""));
   if (current && !FUNDS.includes(current)) sel.append(new Option(`${current} (ข้อมูลเดิม ยังไม่ระบุปี)`, current));
@@ -1128,7 +1139,7 @@ function filtered() {
   const q = S.q.trim().toLowerCase();
   return sorted(S.projects).filter(p =>
     (!S.stage || (S.stage === "due" ? isDueAlert(p) : S.stage === "paid" ? isPaid(p) : S.stage === "none" ? !SI.hasOwnProperty(p.stage) : p.stage === S.stage)) &&
-    (!S.prog || progKey(p) === S.prog) && (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : S.fund.startsWith("year:") ? fundYear(p.fund) === +S.fund.slice(5) : S.fund === "noyear" ? !fundYear(p.fund) : p.fund === S.fund)) &&
+    (!S.prog || progKey(p) === S.prog) && (!S.btype || (S.btype === "-" ? !p.budgetType : p.budgetType === S.btype)) && (!S.type || p.type === S.type) && (!S.owner || p.owner === S.owner) && (!S.method || (S.method === "-" ? !p.method : p.method === S.method)) && (!S.fund || (S.fund === "-" ? !p.fund : S.fund.startsWith("kind:") ? fundKind(p.fund) === S.fund.slice(5) : S.fund.startsWith("year:") ? fundYear(p.fund) === +S.fund.slice(5) : S.fund === "noyear" ? !fundYear(p.fund) : p.fund === S.fund)) &&
     (!q || (p.title + " " + p.status).toLowerCase().includes(q)))
     .sort((a, b) => doneLast(a, b) || (S.sort === "budget" ? ((Number(b.budget) || -1) - (Number(a.budget) || -1))
       : S.sort === "due" ? ((a.due && a.stage !== "done" ? daysLeft(a) : 1e9) - (b.due && b.stage !== "done" ? daysLeft(b) : 1e9))
@@ -1194,6 +1205,10 @@ function renderOverview() {
       sel.append(g);
     }
     sel.append(new Option(`ยังไม่ระบุแหล่งเงิน (${fc["-"] || 0})`, "-")); sel.value = S.fund || ""; }
+  { const bc = {}; P.forEach(p => { const k = p.budgetType || "-"; bc[k] = (bc[k] || 0) + 1; });
+    const sel = $("fBType"); sel.replaceChildren(new Option("ทุกประเภทงบประมาณ", ""));
+    [...new Set([...BUDGET_TYPES, ...Object.keys(bc).filter(k => k !== "-")])].forEach(b => sel.append(new Option(`${b} (${bc[b] || 0})`, b)));
+    sel.append(new Option(`ยังไม่ระบุประเภทงบประมาณ (${bc["-"] || 0})`, "-")); sel.value = S.btype || ""; }
   $("fType").value = S.type; $("fOwner").value = S.owner;
   const rows = filtered();
   const sum = rows.reduce((t, p) => t + (Number(p.budget) || 0), 0), withB = rows.filter(p => Number(p.budget) > 0).length;
@@ -1327,7 +1342,7 @@ function savedNote(p) {
 async function renderPane(p) {
   const pane = $("pane");
   if (!p) { paneKey = ""; pane.innerHTML = `<div class="pane-empty">เลือกโครงการจากรายการเพื่อดูรายละเอียด</div>`; return; }
-  const key = p.id + "|" + (p.progress || "") + "|" + (p.updatedAt || 0) + "|" + (p.awarded || 0) + "|" + (p.budget || 0) + "|" + (p.owner || "") + "|" + (p.due || "");
+  const key = p.id + "|" + (p.progress || "") + "|" + (p.budgetType || "") + "|" + (p.updatedAt || 0) + "|" + (p.awarded || 0) + "|" + (p.budget || 0) + "|" + (p.owner || "") + "|" + (p.due || "");
   if (key === paneKey) return;
   paneKey = key;
   const si = SI[p.stage] ?? -1;
@@ -1335,7 +1350,7 @@ async function renderPane(p) {
     <div><div class="tag">${esc(p.type)}${p.method ? " | " + esc(p.method) : ""}${p.fund ? ` | <span class="fund">${esc(p.fund)}</span>` : ""}</div><h2>${esc(p.title)}</h2></div>
     <div class="stepper">${STAGES.map((st, i) => `<div class="${i <= si ? "on" : ""}${i === si ? " cur" : ""}"><i></i>${esc(st.label.split(" / ")[0])}</div>`).join("")}</div>
     <div class="kvg">
-      <div><span>วงเงินงบประมาณ${p.fund ? " (" + esc(p.fund) + ")" : ""}</span><b>${p.budget ? baht(p.budget) + " บาท" : "—"}</b></div>
+      <div><span>วงเงินงบประมาณ${p.fund ? " (" + esc(p.fund) + ")" : ""}${p.budgetType ? `<br>${esc(p.budgetType)}` : ""}</span><b>${p.budget ? baht(p.budget) + " บาท" : "—"}</b></div>
       <div><span>วงเงินที่จัดซื้อ/จ้าง</span><b>${p.awarded ? baht(p.awarded) + " บาท" : "—"}</b>${savedNote(p)}</div>
       <div><span>ความก้าวหน้า</span>${progressOf(p) ? `<b>${progressOf(p).pct}%</b> <small>${esc(progressOf(p).label)}</small>` : "<b>—</b>"}</div>
       <div><span>วันส่งมอบ</span><b>${p.due ? thDate(p.due) : "ยังไม่กำหนด"}</b> ${p.due ? dueBadge(p) : ""}</div>
@@ -1382,6 +1397,7 @@ $("fType").onchange = e => { S.type = e.target.value; renderOverview(); };
 $("fOwner").onchange = e => { S.owner = e.target.value; renderOverview(); };
 $("fMethod").onchange = e => { S.method = e.target.value; renderOverview(); };
 $("fFund").onchange = e => { S.fund = e.target.value; renderOverview(); };
+$("fBType").onchange = e => { S.btype = e.target.value; renderOverview(); };
 $("fSort").onchange = e => { S.sort = e.target.value; renderOverview(); };
 
 // ---------- staff page ----------
@@ -1503,7 +1519,7 @@ async function openDetail(id) {
   const s = stageOf(p);
   $("dStage").style.cssText = stageVars(s.key); $("dStage").textContent = s.label;
   $("dTitle").textContent = p.title;
-  $("dKv").innerHTML = `<dt>ประเภท</dt><dd>${esc(p.type)}</dd><dt>วงเงินงบประมาณ</dt><dd>${p.budget ? baht(p.budget) + " บาท" : "—"}</dd><dt>วงเงินที่จัดซื้อ/จ้าง</dt><dd>${p.awarded ? baht(p.awarded) + " บาท" : "—"}${savedNote(p)}</dd><dt>วิธีการ</dt><dd>${esc(p.method) || "—"}</dd><dt>แหล่งเงิน</dt><dd>${esc(p.fund) || "—"}</dd><dt>ผู้รับผิดชอบ</dt><dd>${esc(p.owner)}</dd>
+  $("dKv").innerHTML = `<dt>ประเภท</dt><dd>${esc(p.type)}</dd><dt>วงเงินงบประมาณ</dt><dd>${p.budget ? baht(p.budget) + " บาท" : "—"}</dd><dt>วงเงินที่จัดซื้อ/จ้าง</dt><dd>${p.awarded ? baht(p.awarded) + " บาท" : "—"}${savedNote(p)}</dd><dt>ประเภทงบประมาณ</dt><dd>${esc(p.budgetType) || "—"}</dd><dt>วิธีการ</dt><dd>${esc(p.method) || "—"}</dd><dt>แหล่งเงิน</dt><dd>${esc(p.fund) || "—"}</dd><dt>ผู้รับผิดชอบ</dt><dd>${esc(p.owner)}</dd>
     <dt>ความก้าวหน้า</dt><dd>${progressOf(p) ? `${progressOf(p).pct}% ${esc(progressOf(p).label)}` : "—"}</dd>
     <dt>สถานะล่าสุด</dt><dd>${esc(p.status) || "—"}</dd>
     <dt>วันส่งมอบ</dt><dd>${p.due ? `${thDate(p.due)} ${dueBadge(p)}` : '<span class="muted">ยังไม่กำหนด</span>'}</dd><dt>อัปเดต</dt><dd>${when(p.updatedAt)}${p.updatedByName ? ` โดย ${esc(p.updatedByName)}` : ""}</dd>`;
@@ -1536,7 +1552,7 @@ function openUpdate(id) {
   fillSelect($("uOwner"), staffList(), "— เลือก —"); $("uOwner").value = p.owner || "";
   $("uBudget").value = p.budget ? baht(p.budget) : ""; $("uAwarded").value = p.awarded ? baht(p.awarded) : "";
   fillTypeSelect($("uType"), $("uTypeNew"), p.type || "");
-  fillSelect($("uMethod"), methodList(p.method), "— ยังไม่ระบุ —"); $("uMethod").value = p.method || ""; fillFundSelect($("uFund"), p.fund || "");
+  fillSelect($("uMethod"), methodList(p.method), "— ยังไม่ระบุ —"); $("uMethod").value = p.method || ""; fillFundSelect($("uFund"), p.fund || ""); fillBudgetTypeSelect($("uBType"), p.budgetType || "");
   $("uErr").textContent = "";
   openDrawer("upd"); $("uStatus").focus();
 }
@@ -1545,7 +1561,7 @@ $("upd").addEventListener("submit", async e => {
   const p = S.projects.find(x => x.id === S.editing); if (!p || !S.db) return;
   const data = { stage: (document.querySelector('input[name="uStage"]:checked') || {}).value || "", progress: $("uProg").value || "",
     status: $("uStatus").value.trim(), due: $("uDue").value || "",
-    owner: $("uOwner").value || p.owner, budget: parseBaht($("uBudget").value), awarded: parseBaht($("uAwarded").value), method: $("uMethod").value || "", fund: $("uFund").value || "",
+    owner: $("uOwner").value || p.owner, budget: parseBaht($("uBudget").value), awarded: parseBaht($("uAwarded").value), method: $("uMethod").value || "", fund: $("uFund").value || "", budgetType: $("uBType").value || "",
     updatedAt: Date.now(), updatedBy: S.me || "" };
   if (Number.isNaN(data.budget) || Number.isNaN(data.awarded)) { $("uErr").textContent = "วงเงินต้องเป็นตัวเลข เช่น 1,250,000"; return; }
   const title = $("uName").value.trim().replace(/\s+/g, " ");
@@ -1569,7 +1585,7 @@ $("addBtn").onclick = () => {
   fillTypeSelect($("aType"), $("aTypeNew"), ""); fillSelect($("aOwner"), staffList(), "— เลือก —");
   $("aOwner").value = S.staff || ""; $("aName").value = ""; $("aStatus").value = ""; $("aStage-plan").checked = true; $("aProg").value = ""; $("aErr").textContent = "";
   dpSet("aDue", ""); $("aDueField").hidden = false;
-  $("aBudget").value = ""; $("aAwarded").value = ""; fillSelect($("aMethod"), methodList(), "— ยังไม่ระบุ —"); fillFundSelect($("aFund"), "");
+  $("aBudget").value = ""; $("aAwarded").value = ""; fillSelect($("aMethod"), methodList(), "— ยังไม่ระบุ —"); fillFundSelect($("aFund"), ""); fillBudgetTypeSelect($("aBType"), "");
   openDrawer("add"); $("aName").focus();
 };
 $("add").addEventListener("submit", async e => {
@@ -1581,7 +1597,7 @@ $("add").addEventListener("submit", async e => {
   if (Number.isNaN(parseBaht($("aBudget").value)) || Number.isNaN(parseBaht($("aAwarded").value))) { $("aErr").textContent = "วงเงินต้องเป็นตัวเลข เช่น 1,250,000"; return; }
   const now = Date.now();
   const data = { title, type: "", owner: $("aOwner").value, status: $("aStatus").value.trim(),
-    stage: (document.querySelector('input[name="aStage"]:checked') || {}).value || "plan", progress: $("aProg").value || "", due: $("aDue").value || "", budget: parseBaht($("aBudget").value), awarded: parseBaht($("aAwarded").value), method: $("aMethod").value || "", fund: $("aFund").value || "",
+    stage: (document.querySelector('input[name="aStage"]:checked') || {}).value || "plan", progress: $("aProg").value || "", due: $("aDue").value || "", budget: parseBaht($("aBudget").value), awarded: parseBaht($("aAwarded").value), method: $("aMethod").value || "", fund: $("aFund").value || "", budgetType: $("aBType").value || "",
     order: Math.max(0, ...S.projects.map(p => p.order || 0)) + 1, createdAt: now, updatedAt: now, updatedBy: S.me || "", source: "app" };
   $("aSave").disabled = true;
   try {
