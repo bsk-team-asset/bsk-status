@@ -744,20 +744,18 @@ body::after { display: none; }
 
 <form class="drawer" id="add" hidden aria-labelledby="aTitle">
   <h2 id="aTitle">เพิ่มโครงการใหม่</h2>
-  <label class="field"><span>ชื่อโครงการ</span><textarea id="aName" maxlength="300" required placeholder="เช่น จ้างปรับปรุงซ่อมแซมห้องน้ำ ชั้น 2 โซน A"></textarea></label>
-  <div class="field"><span>ประเภทงาน</span><select id="aType" aria-label="ประเภทงาน"></select>
+  <label class="field"><span>1. ชื่อโครงการ</span><textarea id="aName" maxlength="300" required placeholder="เช่น จ้างปรับปรุงซ่อมแซมห้องน้ำ ชั้น 2 โซน A"></textarea></label>
+  <div class="field"><span>2. ประเภทงาน</span><select id="aType" aria-label="ประเภทงาน"></select>
     <input type="text" id="aTypeNew" maxlength="60" placeholder="พิมพ์ชื่อประเภทงานใหม่ เช่น งานซ่อมบำรุง" hidden></div>
-  <label class="field"><span>ผู้รับผิดชอบ</span><select id="aOwner"></select></label>
-  <label class="field"><span>ความก้าวหน้า</span><select id="aProg"></select><small>เลือกแล้วขั้นตอนด้านล่างจะเปลี่ยนตามให้</small></label>
+  <label class="field"><span>3. วงเงินงบประมาณ (บาท)</span><input type="text" id="aBudget" inputmode="decimal" placeholder="เช่น 1,250,000"></label>
+  <label class="field"><span>4. แหล่งเงิน</span><select id="aFund"></select></label>
+  <label class="field"><span>5. วงเงินที่จัดซื้อ/จัดจ้าง (บาท)</span><input type="text" id="aAwarded" inputmode="decimal" placeholder="เช่น 1,190,000"></label>
+  <label class="field"><span>6. วิธีการ</span><select id="aMethod"></select></label>
+  <label class="field"><span>7. ความก้าวหน้าของงาน</span><select id="aProg"></select><small>เลือกแล้วขั้นตอนด้านล่างจะเปลี่ยนตามให้</small></label>
   <div class="field"><span>ขั้นตอน</span><div class="opts" id="aStages"></div></div>
-  <div class="pair2">
-    <label class="field"><span>วงเงินงบประมาณ (บาท)</span><input type="text" id="aBudget" inputmode="decimal" placeholder="เช่น 1,250,000"></label>
-    <label class="field"><span>วงเงินที่จัดซื้อ/จ้าง (บาท)</span><input type="text" id="aAwarded" inputmode="decimal" placeholder="เช่น 1,190,000"></label>
-  </div>
-  <label class="field"><span>วิธีการ</span><select id="aMethod"></select></label>
-  <label class="field"><span>แหล่งเงิน</span><select id="aFund"></select></label>
-  <div class="field" id="aDueField"><span>กำหนดวันส่งมอบ</span><input type="hidden" id="aDue"></div>
-  <label class="field"><span>สถานะล่าสุด</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea></label>
+  <div class="field" id="aDueField"><span>8. วันครบกำหนดส่งมอบ</span><input type="hidden" id="aDue"></div>
+  <label class="field"><span>9. ผู้รับผิดชอบ</span><select id="aOwner"></select></label>
+  <label class="field"><span>10. หมายเหตุ</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea><small>ข้อความนี้จะแสดงเป็นสถานะล่าสุดของโครงการ</small></label>
   <p class="err" id="aErr" role="alert"></p>
   <div class="actions"><button class="btn" type="submit" id="aSave">เพิ่มโครงการ</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
 </form>
