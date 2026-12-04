@@ -1877,12 +1877,14 @@ function loadScript(src, globalName) {
   if (window[globalName]) return Promise.resolve();
   return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error("lib")); document.head.append(sc); });
 }
-/* Export layout: one section per fund source and fiscal year, each split by work type */
+/* Export layout: one section per fund source and fiscal year, each split by work type;
+   inside a type, open work first, then finished work, each in sheet row order */
+const expOrder = (a, b) => doneLast(a, b) || (a.order ?? 1e9) - (b.order ?? 1e9) || (a.createdAt || 0) - (b.createdAt || 0);
 function typeGroups(projects) {
-  const order = [...(S.ref.types || [])];
+  const order = typeList();  // same order as the type picker: standard types first
   projects.forEach(p => { if (p.type && !order.includes(p.type)) order.push(p.type); });
   if (projects.some(p => !p.type)) order.push("");
-  return order.map(type => ({ type: type || "ไม่ระบุประเภท", items: projects.filter(p => (p.type || "") === type).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)) })).filter(g => g.items.length);
+  return order.map(type => ({ type: type || "ไม่ระบุประเภท", items: projects.filter(p => (p.type || "") === type).sort(expOrder) })).filter(g => g.items.length);
 }
 function fundSections(projects) {
   const keys = [];
@@ -1896,9 +1898,9 @@ function fundSections(projects) {
   }).filter(s => s.items.length);
 }
 function formGroups(projects) {
-  const order = [...(S.ref.types || [])];
+  const order = typeList();  // same order as the type picker: standard types first
   projects.forEach(p => { if (p.type && !order.includes(p.type)) order.push(p.type); });
-  return order.map(type => ({ type, items: projects.filter(p => p.type === type).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)) })).filter(g => g.items.length);
+  return order.map(type => ({ type, items: projects.filter(p => p.type === type).sort(expOrder) })).filter(g => g.items.length);
 }
 // px at 96 dpi: A4 landscape = 1123 x 794; margins and widths follow the Word form (twips / 15)
 const PDF = { W: 1123, H: 794, top: 76, bottom: 96, numTop: 38, cols: [53, 247, 100, 113, 113, 87, 180, 100] };
