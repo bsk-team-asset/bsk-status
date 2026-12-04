@@ -503,6 +503,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .card .st { font-size: .86rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; max-height: calc(4.65em + 2px); padding-bottom: 0; }
 .card .foot { align-items: flex-end; }
 .donetoggle { margin-top: 14px; }
+.xchips { max-height: 30vh; }
 .tylist li { flex-wrap: wrap; }
 .tylist .nm { display: grid; gap: 1px; }
 .tylist .tyc { color: var(--muted); font-size: .78rem; }
@@ -776,12 +777,8 @@ body::after { display: none; }
 <form class="drawer" id="exp" hidden aria-labelledby="eTitle">
   <h2 id="eTitle">Export รายงาน</h2>
   <p class="muted" id="eInfo" style="margin:0;font-size:0.88rem"></p>
-  <div class="field"><span>ประเภทงานที่จะใส่ในรายงาน</span>
-    <label class="check xall"><input type="checkbox" id="eAll"> เลือกทั้งหมด</label>
-    <div class="xlist" id="eList"></div></div>
-  <div class="field"><span>ปีงบประมาณ / แหล่งเงินที่จะใส่ในรายงาน</span>
-    <label class="check xall"><input type="checkbox" id="fAllE"> เลือกทั้งหมด</label>
-    <div class="xlist" id="eFund"></div></div>
+  <p class="muted" style="margin:0;font-size:0.82rem">รายงานจะมีเฉพาะโครงการที่ตรงกับทุกหัวข้อที่ติ๊กไว้</p>
+  <div id="eGroups"></div>
   <p class="err" id="eErr" role="alert"></p>
   <div class="actions"><button class="btn" type="button" id="eWord">Export Word</button><button class="btn" type="button" id="ePdf">Export PDF</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
 </form>
@@ -1923,42 +1920,52 @@ const runExportPdf = async (btn, projects) => {
   } finally { host.remove(); btn.disabled = false; btn.textContent = label; }
 };
 
-// ---------- export: choose which work types go into the report ----------
-const NOTYPE = "__none";
-function expSelected(box = "eList") { return [...document.querySelectorAll(`#${box} input:checked`)].map(i => i.value); }
-const NOFUND = "__nofund";
+// ---------- export: choose budget categories, work types and fiscal years for the report ----------
+const NONE = "__none";
+const EXP_GROUPS = [
+  { id: "eBT", title: "ประเภทงบประมาณ", none: "ไม่ระบุประเภทงบประมาณ", key: p => p.budgetType || NONE,
+    order: () => [...new Set([...BUDGET_TYPES, ...S.projects.map(p => p.budgetType).filter(Boolean)])] },
+  { id: "eType", title: "ประเภทงาน", none: "ไม่ระบุประเภท", key: p => p.type || NONE, order: () => typeList() },
+  { id: "eYear", title: "ปีงบประมาณ", none: "ไม่ระบุปี", key: p => fundYear(p.fund) ? String(fundYear(p.fund)) : NONE,
+    order: () => FUND_YEARS.map(String), label: k => "พ.ศ. " + k },
+];
+const expSelected = g => [...document.querySelectorAll(`#${g.id} input:checked`)].map(i => i.value);
+function expProjects() {
+  const on = EXP_GROUPS.map(g => new Set(expSelected(g)));
+  return filtered().filter(p => EXP_GROUPS.every((g, i) => on[i].has(g.key(p))));
+}
 function expSync() {
-  [["eList", "eAll"], ["eFund", "fAllE"]].forEach(([box, allId]) => {
-    const all = document.querySelectorAll(`#${box} input`), on = expSelected(box);
-    $(allId).checked = all.length > 0 && on.length === all.length; $(allId).indeterminate = on.length > 0 && on.length < all.length;
+  EXP_GROUPS.forEach(g => {
+    const all = document.querySelectorAll(`#${g.id} input`), n = expSelected(g).length, a = $(g.id + "All");
+    a.checked = all.length > 0 && n === all.length; a.indeterminate = n > 0 && n < all.length;
   });
-  const n = expProjects().length;
+  const n = expProjects().length, empty = EXP_GROUPS.find(g => !expSelected(g).length);
   ["eWord", "ePdf"].forEach(id => { $(id).disabled = !n; });
-  $("eErr").textContent = n ? "" : !expSelected().length ? "กรุณาเลือกอย่างน้อย 1 ประเภท" : !expSelected("eFund").length ? "กรุณาเลือกอย่างน้อย 1 ปีงบประมาณ / แหล่งเงิน" : "ไม่มีโครงการที่ตรงกับที่เลือก";
+  $("eErr").textContent = n ? "" : empty ? `กรุณาเลือก${empty.title}อย่างน้อย 1 รายการ` : "ไม่มีโครงการที่ตรงกับที่เลือก";
   $("eInfo").textContent = `จะใส่ในรายงาน ${n} โครงการ จากที่แสดงอยู่ ${filtered().length} โครงการ (ตามตัวกรองและการค้นหาปัจจุบัน)`;
 }
-function expProjects() { const on = new Set(expSelected()), fon = new Set(expSelected("eFund")); return filtered().filter(p => on.has(p.type || NOTYPE) && fon.has(p.fund || NOFUND)); }
 function openExport() {
-  const rows = filtered(), cnt = {};
-  rows.forEach(p => { const k = p.type || NOTYPE; cnt[k] = (cnt[k] || 0) + 1; });
-  const keys = typeList().filter(k => cnt[k]); if (cnt[NOTYPE]) keys.push(NOTYPE);
-  let skip = []; try { skip = JSON.parse(localStorage.getItem("bsk-exp-skip") || "[]") || []; } catch {}
-  $("eList").innerHTML = keys.map(k => `<label><input type="checkbox" value="${esc(k)}"${skip.includes(k) ? "" : " checked"}><span>${esc(k === NOTYPE ? "ไม่ระบุประเภท" : k)}<small>${cnt[k]} โครงการ</small></span></label>`).join("")
-    || '<p class="muted">ไม่มีโครงการในรายการที่แสดงอยู่</p>';
-  $("eList").querySelectorAll("input").forEach(i => i.onchange = expSync);
-  let fskip = []; try { fskip = JSON.parse(localStorage.getItem("bsk-exp-fskip") || "[]") || []; } catch {}
-  $("eFund").innerHTML = fundSections(rows).map(s => { const k = s.fund || NOFUND;
-    return `<label><input type="checkbox" value="${esc(k)}"${fskip.includes(k) ? "" : " checked"}><span>${esc(s.label)}<small>${s.items.length} โครงการ</small></span></label>`; }).join("")
-    || '<p class="muted">ไม่มีโครงการในรายการที่แสดงอยู่</p>';
-  $("eFund").querySelectorAll("input").forEach(i => i.onchange = expSync);
+  const rows = filtered();
+  let skip = {}; try { skip = JSON.parse(localStorage.getItem("bsk-exp-skip2") || "{}") || {}; } catch {}
+  $("eGroups").innerHTML = EXP_GROUPS.map(g => {
+    const cnt = {}; rows.forEach(p => { const k = g.key(p); cnt[k] = (cnt[k] || 0) + 1; });
+    const keys = [...new Set([...g.order(), ...Object.keys(cnt)])].filter(k => cnt[k] && k !== NONE); if (cnt[NONE]) keys.push(NONE);
+    const sk = skip[g.id] || [];
+    return `<div class="field"><span>${esc(g.title)}</span>
+      <label class="check xall"><input type="checkbox" id="${g.id}All"> เลือกทั้งหมด</label>
+      <div class="xlist xchips" id="${g.id}">${keys.map(k => `<label><input type="checkbox" value="${esc(k)}"${sk.includes(k) ? "" : " checked"}><span>${esc(k === NONE ? g.none : g.label ? g.label(k) : k)}<small>${cnt[k]} โครงการ</small></span></label>`).join("")
+        || '<p class="muted">ไม่มีโครงการในรายการที่แสดงอยู่</p>'}</div></div>`;
+  }).join("");
+  EXP_GROUPS.forEach(g => {
+    $(g.id).querySelectorAll("input").forEach(i => i.onchange = expSync);
+    $(g.id + "All").onchange = e => { $(g.id).querySelectorAll("input").forEach(i => i.checked = e.target.checked); expSync(); };
+  });
   expSync(); openDrawer("exp");
 }
-$("eAll").onchange = e => { document.querySelectorAll("#eList input").forEach(i => i.checked = e.target.checked); expSync(); };
-$("fAllE").onchange = e => { document.querySelectorAll("#eFund input").forEach(i => i.checked = e.target.checked); expSync(); };
 const expRun = run => async e => {
   const list = expProjects(); if (!list.length) return;
-  try { const on = expSelected(); localStorage.setItem("bsk-exp-skip", JSON.stringify([...document.querySelectorAll("#eList input")].map(i => i.value).filter(v => !on.includes(v))));
-    const fon = expSelected("eFund"); localStorage.setItem("bsk-exp-fskip", JSON.stringify([...document.querySelectorAll("#eFund input")].map(i => i.value).filter(v => !fon.includes(v)))); } catch {}
+  try { const skip = {}; EXP_GROUPS.forEach(g => { const on = expSelected(g); skip[g.id] = [...$(g.id).querySelectorAll("input")].map(i => i.value).filter(v => !on.includes(v)); });
+    localStorage.setItem("bsk-exp-skip2", JSON.stringify(skip)); } catch {}
   await run(e.currentTarget, list);
 };
 $("eWord").onclick = expRun(runExportWord);
