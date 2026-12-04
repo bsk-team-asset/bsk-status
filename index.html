@@ -905,8 +905,13 @@ const API_URL = "https://script.google.com/macros/s/AKfycbzOxQmm1DNmWkk05eGNZ92K
 
   async function call(action, extra) {
     if (!configured) { const e = new Error("no_url"); e.code = "no_url"; e.msg = "ยังไม่ได้ใส่ URL ของ Apps Script ในไฟล์ index.html"; throw e; }
-    const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ action, pin }, extra || {})) });
-    const j = await r.json();
+    let r, txt, j;
+    try { r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ action, pin }, extra || {})) }); txt = await r.text(); }
+    catch (err) { const e = new Error("network"); e.code = "network"; e.msg = "เชื่อมต่อ Apps Script ไม่ได้ (เน็ตหลุดหรือ Apps Script ไม่ตอบ) ลองอีกครั้ง"; throw e; }
+    try { j = JSON.parse(txt); }
+    catch (err) { const e = new Error("bad_reply"); e.code = "bad_reply";
+      const s = String(txt || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+      e.msg = `Apps Script ตอบกลับผิดรูปแบบ (HTTP ${r.status})${s ? ": " + s : ""}`; throw e; }
     if (!j.ok) { const e = new Error(j.message || "error"); e.code = j.error === "bad_pin" ? "permission_denied" : j.error; e.msg = j.message; throw e; }
     return j;
   }
@@ -978,7 +983,13 @@ const API_URL = "https://script.google.com/macros/s/AKfycbzOxQmm1DNmWkk05eGNZ92K
   }
   async function transfer(req) { await call("transfer", req); await refresh(); }
   async function deleteProject(id) { await call("deleteProject", { id }); await refresh(); }
-  async function addType(name) { await call("addType", { name }); }
+  async function addType(name) {
+    try { await call("addType", { name }); }
+    catch (e) {  // the sheet may have been written even though the reply was lost: re-read before reporting failure
+      if (e.code === "bad_action") throw e;
+      await refresh(); if (cache && cache.ref && (cache.ref.types || []).includes(name)) return; throw e;
+    }
+  }
   async function renameType(from, to) { const j = await call("renameType", { from, to }); await refresh(); return j; }
   async function removeType(name) { await call("removeType", { name }); await refresh(); }
   async function budgetType(action, args) { const j = await call(action, args); await refresh(); return j; }
@@ -2015,7 +2026,7 @@ $("exportWordBtn").onclick = openExport;
 $("exportPdfBtn").onclick = openExport;
 
 // ---------- manage work types (head only) ----------
-const tyErr = err => err && err.code === "bad_action" ? "ต้องอัปเดตโค้ด Apps Script เป็นเวอร์ชันใหม่ก่อน" : (err && err.msg) || "บันทึกไม่สำเร็จ ลองอีกครั้ง";
+const tyErr = err => err && err.code === "bad_action" ? "ต้องอัปเดตโค้ด Apps Script เป็นเวอร์ชันใหม่ก่อน" : (err && err.msg) || `บันทึกไม่สำเร็จ ลองอีกครั้ง${err && err.message ? " (" + err.message + ")" : ""}`;
 function renderTypes() {
   const cnt = {}; S.projects.forEach(p => { if (p.type) cnt[p.type] = (cnt[p.type] || 0) + 1; });
   const list = typeList(), dups = typeDuplicates();
