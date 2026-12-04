@@ -506,6 +506,12 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .xchips { max-height: 30vh; }
 .tylist li { flex-wrap: wrap; }
 .btkind { display: grid; gap: 8px; }
+.dupbox { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); border: 1px solid var(--line); }
+.dupbox small { color: var(--muted); font-size: .8rem; }
+.dupbox ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dupbox li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .88rem; }
+.dupbox em { font-style: normal; color: var(--muted); }
+.dupbox #tyMergeAll { justify-self: start; }
 .btkind h3 { margin: 8px 0 0; padding-left: 3px; font-size: 1rem; }
 .tylist .nm { display: grid; gap: 1px; }
 .tylist .tyc { color: var(--muted); font-size: .78rem; }
@@ -779,6 +785,7 @@ body::after { display: none; }
   <p class="muted" style="margin:0;font-size:0.88rem">เปลี่ยนชื่อประเภทแล้ว ทุกโครงการที่ใช้ชื่อเดิมจะเปลี่ยนตามในชีต ถ้าเปลี่ยนเป็นชื่อที่มีอยู่แล้วจะเป็นการรวมสองประเภท ลบได้เฉพาะประเภทที่ไม่มีโครงการใช้</p>
   <div class="field"><span>เพิ่มประเภทใหม่</span><div class="pinrow"><input type="text" id="tyNew" maxlength="60" placeholder="เช่น งานจัดซื้อครุภัณฑ์"><button class="btn ghost sm" type="button" id="tyAdd">เพิ่ม</button></div></div>
   <p class="err" id="tyErr" role="alert"></p>
+  <div id="tyDup"></div>
   <ul class="pinlist tylist" id="tyList"></ul>
   <datalist id="tyNames"></datalist>
   <div class="actions"><button class="btn ghost" type="button" data-close>ปิด</button></div>
@@ -1107,8 +1114,22 @@ function staffList() {
 }
 /* ประเภทงานมาตรฐาน: always offered first; anyone may add more */
 const STD_TYPES = ["งานปรับปรุงซ่อมแซม (งบลงทุน)", "งานจ้างออกแบบ/ที่ปรึกษา", "งานจ้างเหมาบริการ (งบดำเนินงาน)", "งานจัดซื้อวัสดุ"];
+const normType = s => String(s || "").replace(/\s+/g, " ").replace(/\s*\/\s*/g, "/").replace(/\s*\(\s*/g, " (").replace(/\s*\)/g, ")").trim();
 function typeList() {
-  const set = new Set(STD_TYPES); (S.ref.types || []).forEach(x => set.add(x)); S.projects.forEach(p => p.type && set.add(p.type)); return [...set];
+  const seen = new Map(); [...STD_TYPES, ...(S.ref.types || []), ...S.projects.map(p => p.type)].forEach(x => { if (x && !seen.has(normType(x))) seen.set(normType(x), x); });
+  return [...seen.values()];
+}
+/* duplicate work types: same name apart from spacing, or a standard name without its (งบ…) suffix */
+function typeDuplicates() {
+  const names = [...new Set([...(S.ref.types || []), ...S.projects.map(p => p.type)].filter(Boolean))], out = [];
+  names.forEach(n => {
+    if (STD_TYPES.includes(n)) return;
+    const base = normType(n);
+    const to = STD_TYPES.find(s => normType(s) === base || normType(s).replace(/ \([^)]*\)$/, "") === base)
+      || names.find(m => m !== n && normType(m) === base && (STD_TYPES.includes(m) || names.indexOf(m) < names.indexOf(n)));
+    if (to) out.push({ from: n, to });
+  });
+  return out;
 }
 /* Finished work (stage แล้วเสร็จ or 100% เบิกจ่ายเงินแล้ว) always sorts below open work */
 const isFinished = p => p.stage === "done" || p.progress === "paid";
@@ -1990,7 +2011,26 @@ $("exportPdfBtn").onclick = openExport;
 const tyErr = err => err && err.code === "bad_action" ? "ต้องอัปเดตโค้ด Apps Script เป็นเวอร์ชันใหม่ก่อน" : (err && err.msg) || "บันทึกไม่สำเร็จ ลองอีกครั้ง";
 function renderTypes() {
   const cnt = {}; S.projects.forEach(p => { if (p.type) cnt[p.type] = (cnt[p.type] || 0) + 1; });
-  const list = typeList();
+  const list = typeList(), dups = typeDuplicates();
+  $("tyDup").innerHTML = dups.length ? `<div class="dupbox"><b>ประเภทที่ซ้ำกัน ${dups.length} รายการ</b><small>กด “รวม” แล้วโครงการที่ใช้ชื่อทางซ้ายจะย้ายไปใช้ชื่อทางขวา และชื่อทางซ้ายจะหายไปจากรายการ</small>
+    <ul>${dups.map((d, i) => `<li><span>${esc(d.from)} <em>(${cnt[d.from] || 0} โครงการ)</em> → <b>${esc(d.to)}</b></span><button type="button" class="btn ghost sm" data-merge="${i}">รวม</button></li>`).join("")}</ul>
+    ${dups.length > 1 ? '<button type="button" class="btn sm" id="tyMergeAll">รวมทั้งหมด</button>' : ""}</div>` : "";
+  const merge = async (d, btn) => {
+    if (cnt[d.from]) await S.db.renameType(d.from, d.to); else await S.db.removeType(d.from);
+    S.ref = { ...S.ref, types: [...new Set((S.ref.types || []).map(x => x === d.from ? d.to : x))] };
+    if (S.type === d.from) S.type = d.to;
+  };
+  $("tyDup").querySelectorAll("[data-merge]").forEach(b => b.onclick = async () => {
+    const d = dups[+b.dataset.merge]; b.disabled = true; $("tyErr").textContent = "";
+    try { await merge(d); toast(`รวม “${d.from}” เข้ากับ “${d.to}” แล้ว`); renderTypes(); render(); }
+    catch (err) { $("tyErr").textContent = tyErr(err); b.disabled = false; }
+  });
+  if ($("tyMergeAll")) $("tyMergeAll").onclick = async e => {
+    e.currentTarget.disabled = true; $("tyErr").textContent = ""; let n = 0;
+    try { for (const d of dups) { await merge(d); n++; } toast(`รวมประเภทที่ซ้ำแล้ว ${n} รายการ`); }
+    catch (err) { $("tyErr").textContent = tyErr(err); }
+    renderTypes(); render();
+  };
   $("tyNames").innerHTML = list.map(n => `<option value="${esc(n)}">`).join("");
   $("tyList").innerHTML = list.map(n => `<li data-name="${esc(n)}"><span class="nm">${esc(n)}${STD_TYPES.includes(n) ? ' <span class="hd">มาตรฐาน</span>' : ""}<small class="tyc">${cnt[n] || 0} โครงการ</small></span>
       ${cnt[n] ? `<button type="button" data-ren>เปลี่ยนชื่อ</button>` : ""}${!cnt[n] && !STD_TYPES.includes(n) ? `<button type="button" data-rm>ลบ</button>` : ""}</li>`).join("");
