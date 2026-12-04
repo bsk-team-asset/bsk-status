@@ -168,6 +168,10 @@ td.when { white-space: nowrap; color: var(--muted); font-size: 0.82rem; font-var
   tbody tr:hover td { background: transparent; }
   td.num { display: none; }
   td.title { font-size: 0.95rem; }
+  /* the PDF export table is drawn off-screen and must keep its desktop table layout on phones */
+  .pdftbl { display: table; } .pdftbl thead { display: table-header-group; } .pdftbl tbody { display: table-row-group; }
+  .pdftbl tr { display: table-row; background: none; border: 0; border-radius: 0; padding: 0; }
+  .pdftbl td, .pdftbl th { display: table-cell; }
 }
 
 /* staff page */
