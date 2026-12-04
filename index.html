@@ -505,6 +505,8 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .donetoggle { margin-top: 14px; }
 .xchips { max-height: 30vh; }
 .tylist li { flex-wrap: wrap; }
+.btkind { display: grid; gap: 8px; }
+.btkind h3 { margin: 8px 0 0; padding-left: 3px; font-size: 1rem; }
 .tylist .nm { display: grid; gap: 1px; }
 .tylist .tyc { color: var(--muted); font-size: .78rem; }
 .tylist .hd { justify-self: start; width: max-content; }
@@ -653,7 +655,7 @@ body::after { display: none; }
     <div class="ov">
       <div class="toolbar">
         <label class="searchbox glass"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input type="search" id="q" placeholder="ค้นหาโครงการ เจ้าหน้าที่ หรือสถานะ" aria-label="ค้นหา"></label>
-        <div class="bar-actions"><button class="btn ghost" id="typesBtn" type="button" hidden>ประเภทงาน</button><button class="btn ghost" id="exportWordBtn" type="button" hidden>Export Word</button><button class="btn ghost" id="exportPdfBtn" type="button" hidden>Export PDF</button><button class="btn" id="addTopBtn" type="button">+ เพิ่มโครงการ</button></div>
+        <div class="bar-actions"><button class="btn ghost" id="typesBtn" type="button" hidden>ประเภทงาน</button><button class="btn ghost" id="btBtn" type="button" hidden>ประเภทงบประมาณ</button><button class="btn ghost" id="exportWordBtn" type="button" hidden>Export Word</button><button class="btn ghost" id="exportPdfBtn" type="button" hidden>Export PDF</button><button class="btn" id="addTopBtn" type="button">+ เพิ่มโครงการ</button></div>
       </div>
       <div class="kpis" id="kpis"></div>
       <div class="charthead"><h2>กราฟสรุป <small>กดแท่งหรือส่วนของกราฟเพื่อกรองรายการ</small></h2>
@@ -762,6 +764,14 @@ body::after { display: none; }
   <label class="field"><span>11. หมายเหตุ</span><textarea id="aStatus" maxlength="600" placeholder="เช่น ขออนุมัติงบประมาณ"></textarea><small>ข้อความนี้จะแสดงเป็นสถานะล่าสุดของโครงการ</small></label>
   <p class="err" id="aErr" role="alert"></p>
   <div class="actions"><button class="btn" type="submit" id="aSave">เพิ่มโครงการ</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
+</form>
+
+<form class="drawer" id="btypes" hidden aria-labelledby="btTitle">
+  <h2 id="btTitle">จัดการประเภทงบประมาณ</h2>
+  <p class="muted" style="margin:0;font-size:0.88rem">ตัวเลือกในช่อง "ประเภทงบประมาณ" จะเปลี่ยนตามแหล่งเงินที่เลือก เปลี่ยนชื่อแล้ว ทุกโครงการที่ใช้ชื่อเดิมจะเปลี่ยนตามในชีต ลบได้เฉพาะประเภทที่ไม่มีโครงการใช้</p>
+  <p class="err" id="btErr" role="alert"></p>
+  <div id="btKinds"></div>
+  <div class="actions"><button class="btn ghost" type="button" data-close>ปิด</button></div>
 </form>
 
 <form class="drawer" id="types" hidden aria-labelledby="tyTitle">
@@ -963,13 +973,14 @@ const API_URL = "https://script.google.com/macros/s/AKfycbzOxQmm1DNmWkk05eGNZ92K
   async function addType(name) { await call("addType", { name }); }
   async function renameType(from, to) { const j = await call("renameType", { from, to }); await refresh(); return j; }
   async function removeType(name) { await call("removeType", { name }); await refresh(); }
+  async function budgetType(action, args) { const j = await call(action, args); await refresh(); return j; }
   const admin = {
     async list() { return (await call("users")).users; },
     async setPin(name, newPin, isAdmin) { await call("setPin", { name, newPin, admin: isAdmin }); },
     async removePin(name) { await call("removePin", { name }); },
     async removeStaff(name) { await call("removeStaff", { name }); await refresh(); },
   };
-  const db = { collection, doc, transfer, deleteProject, addType, renameType, removeType, admin };
+  const db = { collection, doc, transfer, deleteProject, addType, renameType, removeType, budgetType, admin };
   const user = { staffName: async () => myName, id: async () => "web", isOwner: async () => role === "admin", canEdit: async () => role === "admin", can: async () => true };
   const downloads = { async save({ filename, data }) {
     const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
@@ -1058,14 +1069,16 @@ const FUNDS = FUND_KINDS.flatMap(k => FUND_YEARS.map(y => `${k} พ.ศ. ${y}`))
 const fundYear = f => { const m = String(f || "").match(/พ\.ศ\. (\d{4})$/); return m ? +m[1] : null; };
 const fundKind = f => FUND_KINDS.find(k => f === k || String(f || "").startsWith(k + " ")) || "";
 /* ประเภทงบประมาณ */
-const BUDGET_TYPES_BY_KIND = {
+const BT_DEFAULTS = {
   "เงินงบประมาณ": ["งบลงทุน (ค่าที่ดินและสิ่งก่อสร้าง)", "งบลงทุน (ค่าครุภัณฑ์)", "งบดำเนินงาน (ค่าใช้สอย)", "งบดำเนินงาน (ค่าวัสดุ)"],
   "เงินนอกงบประมาณ": ["งบค่าวัสดุในประเทศ", "งบค่าปรับปรุงอาคารและสิ่งก่อสร้างในประเทศ"],
 };
-const BUDGET_TYPES = Object.values(BUDGET_TYPES_BY_KIND).flat();
+/* the shared list lives in the ref. tab; until someone edits it, the defaults above apply */
+const btList = kind => { const r = S.ref && S.ref.budgetTypes && S.ref.budgetTypes[kind]; return r && r.length ? r : (BT_DEFAULTS[kind] || []); };
+const allBudgetTypes = () => FUND_KINDS.flatMap(btList);
 /* options follow the chosen fund source; a saved value that no longer fits stays listed so it is not lost silently */
 function fillBudgetTypeSelect(sel, current, fund) {
-  const kind = fundKind(fund), opts = BUDGET_TYPES_BY_KIND[kind] || [];
+  const kind = fundKind(fund), opts = btList(kind);
   sel.replaceChildren(new Option(kind ? "— ยังไม่ระบุ —" : "— เลือกแหล่งเงินก่อน —", ""));
   opts.forEach(b => sel.append(new Option(b, b)));
   if (current && !opts.includes(current)) sel.append(new Option(`${current} (ไม่ตรงกับแหล่งเงิน)`, current));
@@ -1073,7 +1086,7 @@ function fillBudgetTypeSelect(sel, current, fund) {
   sel.value = current || "";
 }
 function linkFundToBudgetType(fundSel, btSel) {
-  fundSel.onchange = () => { const keep = (BUDGET_TYPES_BY_KIND[fundKind(fundSel.value)] || []).includes(btSel.value) ? btSel.value : "";
+  fundSel.onchange = () => { const keep = btList(fundKind(fundSel.value)).includes(btSel.value) ? btSel.value : "";
     fillBudgetTypeSelect(btSel, keep, fundSel.value); };
 }
 function fillFundSelect(sel, current) {
@@ -1215,7 +1228,7 @@ function renderOverview() {
     sel.append(new Option(`ยังไม่ระบุแหล่งเงิน (${fc["-"] || 0})`, "-")); sel.value = S.fund || ""; }
   { const bc = {}; P.forEach(p => { const k = p.budgetType || "-"; bc[k] = (bc[k] || 0) + 1; });
     const sel = $("fBType"); sel.replaceChildren(new Option("ทุกประเภทงบประมาณ", ""));
-    [...new Set([...BUDGET_TYPES, ...Object.keys(bc).filter(k => k !== "-")])].forEach(b => sel.append(new Option(`${b} (${bc[b] || 0})`, b)));
+    [...new Set([...allBudgetTypes(), ...Object.keys(bc).filter(k => k !== "-")])].forEach(b => sel.append(new Option(`${b} (${bc[b] || 0})`, b)));
     sel.append(new Option(`ยังไม่ระบุประเภทงบประมาณ (${bc["-"] || 0})`, "-")); sel.value = S.btype || ""; }
   $("fType").value = S.type; $("fOwner").value = S.owner;
   const rows = filtered();
@@ -1500,7 +1513,7 @@ dpBuild("uDue"); dpBuild("aDue");
 
 // ---------- drawers ----------
 let lastFocus = null;
-const DRAWERS = ["detail", "upd", "add", "xfer", "staffAdd", "pins", "exp", "types"];
+const DRAWERS = ["detail", "upd", "add", "xfer", "staffAdd", "pins", "exp", "types", "btypes"];
 function openDrawer(id) { lastFocus = document.activeElement; DRAWERS.forEach(d => $(d).hidden = d !== id); $("scrim").hidden = false; }
 function closeDrawers() { DRAWERS.forEach(d => $(d).hidden = true); $("scrim").hidden = true; lastFocus && lastFocus.focus && lastFocus.focus(); }
 $("scrim").onclick = closeDrawers;
@@ -1924,7 +1937,7 @@ const runExportPdf = async (btn, projects) => {
 const NONE = "__none";
 const EXP_GROUPS = [
   { id: "eBT", title: "ประเภทงบประมาณ", none: "ไม่ระบุประเภทงบประมาณ", key: p => p.budgetType || NONE,
-    order: () => [...new Set([...BUDGET_TYPES, ...S.projects.map(p => p.budgetType).filter(Boolean)])] },
+    order: () => [...new Set([...allBudgetTypes(), ...S.projects.map(p => p.budgetType).filter(Boolean)])] },
   { id: "eType", title: "ประเภทงาน", none: "ไม่ระบุประเภท", key: p => p.type || NONE, order: () => typeList() },
   { id: "eYear", title: "ปีงบประมาณ", none: "ไม่ระบุปี", key: p => fundYear(p.fund) ? String(fundYear(p.fund)) : NONE,
     order: () => FUND_YEARS.map(String), label: k => "พ.ศ. " + k },
@@ -2002,6 +2015,44 @@ function renderTypes() {
     catch (err) { $("tyErr").textContent = tyErr(err); b.disabled = false; }
   });
 }
+// ---------- manage budget categories (everyone) ----------
+function renderBudgetTypes() {
+  const cnt = {}; S.projects.forEach(p => { if (p.budgetType) cnt[p.budgetType] = (cnt[p.budgetType] || 0) + 1; });
+  $("btKinds").innerHTML = FUND_KINDS.map((k, ki) => `<section class="btkind"><h3>${esc(k)}</h3>
+    <ul class="pinlist tylist">${btList(k).map(n => `<li data-kind="${ki}" data-name="${esc(n)}"><span class="nm">${esc(n)}<small class="tyc">${cnt[n] || 0} โครงการ</small></span>
+      <button type="button" data-ren>เปลี่ยนชื่อ</button>${cnt[n] ? "" : `<button type="button" data-rm>ลบ</button>`}</li>`).join("") || '<li class="muted">ยังไม่มีประเภทงบประมาณ</li>'}</ul>
+    <div class="pinrow"><input type="text" maxlength="80" data-new="${ki}" placeholder="เพิ่มประเภทงบประมาณของ${esc(k)}" aria-label="เพิ่มประเภทงบประมาณของ${esc(k)}"><button class="btn ghost sm" type="button" data-add="${ki}">เพิ่ม</button></div></section>`).join("");
+  const run = async (btn, action, kind, extra, done) => {
+    btn.disabled = true; $("btErr").textContent = "";
+    try { const j = await S.db.budgetType(action, Object.assign({ kind, seed: btList(kind) }, extra)); if (j && j.list) S.ref = { ...S.ref, budgetTypes: { ...(S.ref.budgetTypes || {}), [kind]: j.list } }; done(j); renderBudgetTypes(); }
+    catch (err) { $("btErr").textContent = tyErr(err); btn.disabled = false; }
+  };
+  $("btKinds").querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+    const kind = FUND_KINDS[+b.dataset.add], inp = $("btKinds").querySelector(`[data-new="${b.dataset.add}"]`), name = inp.value.trim().replace(/\s+/g, " ");
+    if (!name) { $("btErr").textContent = "กรุณาพิมพ์ชื่อประเภทงบประมาณ"; return; }
+    if (btList(kind).includes(name)) { $("btErr").textContent = `มี “${name}” อยู่แล้ว`; return; }
+    run(b, "addBudgetType", kind, { name }, () => toast(`เพิ่ม “${name}” แล้ว`));
+  });
+  $("btKinds").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => {
+    const li = b.closest("li"), kind = FUND_KINDS[+li.dataset.kind], name = li.dataset.name;
+    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "กดอีกครั้งเพื่อยืนยัน"; return; }
+    run(b, "removeBudgetType", kind, { name }, () => toast(`ลบ “${name}” แล้ว`));
+  });
+  $("btKinds").querySelectorAll("[data-ren]").forEach(b => b.onclick = () => {
+    const li = b.closest("li"), kind = FUND_KINDS[+li.dataset.kind], from = li.dataset.name;
+    li.innerHTML = `<input type="text" maxlength="80" value="${esc(from)}" aria-label="ชื่อใหม่ของ ${esc(from)}"><button type="button" data-save>บันทึก</button><button type="button" data-cancel>ยกเลิก</button>`;
+    const inp = li.querySelector("input"); inp.focus(); inp.select();
+    li.querySelector("[data-cancel]").onclick = renderBudgetTypes;
+    li.querySelector("[data-save]").onclick = e => {
+      const to = inp.value.trim().replace(/\s+/g, " ");
+      if (!to || to === from) { renderBudgetTypes(); return; }
+      run(e.currentTarget, "renameBudgetType", kind, { from, to }, j => {
+        const list = btList(kind).map(x => x === from ? to : x); S.ref = { ...S.ref, budgetTypes: { ...(S.ref.budgetTypes || {}), [kind]: [...new Set(list)] } };
+        if (S.btype === from) S.btype = to; toast(`เปลี่ยน “${from}” เป็น “${to}” แล้ว${j && j.moved ? " " + j.moved + " โครงการ" : ""}`); });
+    };
+  });
+}
+$("btBtn").onclick = () => { $("btErr").textContent = ""; renderBudgetTypes(); openDrawer("btypes"); };
 $("typesBtn").onclick = () => { $("tyNew").value = ""; $("tyErr").textContent = ""; renderTypes(); openDrawer("types"); };
 $("tyAdd").onclick = async () => {
   const name = $("tyNew").value.trim().replace(/\s+/g, " ");
@@ -2024,7 +2075,7 @@ function note(msg) { $("notice").hidden = !msg; $("notice").textContent = msg ||
 async function start() {
   route();
   const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
-  S.db = db; S.user = user; if (db && db.renameType) $("typesBtn").hidden = false;
+  S.db = db; S.user = user; if (db && db.renameType) $("typesBtn").hidden = false; if (db && db.budgetType) $("btBtn").hidden = false;
   if (!db) { S.loaded = true; note("เชื่อมต่อ Apps Script ไม่ได้ ตรวจ URL ในไฟล์ index.html"); render(); return; }
   try { S.me = user ? await user.id() : null; } catch {}
   try { if (user && ((await user.isOwner()) || (await user.canEdit()))) { S.canEdit = true; $("exportWordBtn").hidden = false; $("exportPdfBtn").hidden = false; } } catch {}
