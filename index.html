@@ -2117,6 +2117,10 @@ function renderBudgetTypes() {
 }
 $("btBtn").onclick = () => { $("btErr").textContent = ""; renderBudgetTypes(); openDrawer("btypes"); };
 $("typesBtn").onclick = () => { $("tyNew").value = ""; $("tyErr").textContent = ""; renderTypes(); openDrawer("types"); };
+/* Enter in a drawer input must not submit the form (that reloads the page and loses the typing) */
+["types", "btypes"].forEach(id => $(id).addEventListener("submit", e => e.preventDefault()));
+$("tyNew").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("tyAdd").click(); } });
+$("btKinds").addEventListener("keydown", e => { const k = e.target.dataset && e.target.dataset.new; if (e.key === "Enter" && k != null) { e.preventDefault(); $("btKinds").querySelector(`[data-add="${k}"]`).click(); } });
 $("tyAdd").onclick = async () => {
   const name = $("tyNew").value.trim().replace(/\s+/g, " ");
   if (!name) { $("tyErr").textContent = "กรุณาพิมพ์ชื่อประเภทงาน"; return; }
