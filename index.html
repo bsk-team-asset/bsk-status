@@ -1111,7 +1111,7 @@ function staffList() {
   const set = new Set(S.ref.staff || []); S.projects.forEach(p => p.owner && set.add(p.owner)); return [...set];
 }
 /* ประเภทงานมาตรฐาน: always offered first; anyone may add more */
-const STD_TYPES = ["งานปรับปรุงซ่อมแซม (งบลงทุน)", "งานจ้างออกแบบ/ที่ปรึกษา", "งานจ้างเหมาบริการ (งบดำเนินงาน)", "งานจัดซื้อวัสดุ"];
+const STD_TYPES = ["งานปรับปรุงซ่อมแซม", "งานจ้างออกแบบ/ที่ปรึกษา", "งานจ้างเหมาบริการ", "งานจัดซื้อวัสดุ"];
 const normType = s => String(s || "").replace(/\s+/g, " ").replace(/\s*\/\s*/g, "/").replace(/\s*\(\s*/g, " (").replace(/\s*\)/g, ")").trim();
 function typeList() {
   const seen = new Map(); [...STD_TYPES, ...(S.ref.types || []), ...S.projects.map(p => p.type)].forEach(x => { if (x && !seen.has(normType(x))) seen.set(normType(x), x); });
@@ -1123,8 +1123,9 @@ function typeDuplicates() {
   names.forEach(n => {
     if (STD_TYPES.includes(n)) return;
     const key = s => normType(s).replace(/^งานซื้อ/, "งานจัดซื้อ");  // "งานซื้อวัสดุ" is the same as "งานจัดซื้อวัสดุ"
+    const strip = s => key(s).replace(/ \([^)]*\)$/, "");  // "งานปรับปรุงซ่อมแซม (งบลงทุน)" is the same work type as "งานปรับปรุงซ่อมแซม"
     const base = key(n);
-    const to = STD_TYPES.find(s => key(s) === base || key(s).replace(/ \([^)]*\)$/, "") === base)
+    const to = STD_TYPES.find(s => key(s) === base || strip(s) === strip(n))
       || names.find(m => m !== n && key(m) === base && (STD_TYPES.includes(m) || names.indexOf(m) < names.indexOf(n)));
     if (to) out.push({ from: n, to });
   });
