@@ -1122,9 +1122,10 @@ function typeDuplicates() {
   const names = [...new Set([...(S.ref.types || []), ...S.projects.map(p => p.type)].filter(Boolean))], out = [];
   names.forEach(n => {
     if (STD_TYPES.includes(n)) return;
-    const base = normType(n);
-    const to = STD_TYPES.find(s => normType(s) === base || normType(s).replace(/ \([^)]*\)$/, "") === base)
-      || names.find(m => m !== n && normType(m) === base && (STD_TYPES.includes(m) || names.indexOf(m) < names.indexOf(n)));
+    const key = s => normType(s).replace(/^งานซื้อ/, "งานจัดซื้อ");  // "งานซื้อวัสดุ" is the same as "งานจัดซื้อวัสดุ"
+    const base = key(n);
+    const to = STD_TYPES.find(s => key(s) === base || key(s).replace(/ \([^)]*\)$/, "") === base)
+      || names.find(m => m !== n && key(m) === base && (STD_TYPES.includes(m) || names.indexOf(m) < names.indexOf(n)));
     if (to) out.push({ from: n, to });
   });
   return out;
