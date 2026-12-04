@@ -757,6 +757,16 @@ body::after { display: none; }
   <div class="actions"><button class="btn" type="submit" id="aSave">เพิ่มโครงการ</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
 </form>
 
+<form class="drawer" id="exp" hidden aria-labelledby="eTitle">
+  <h2 id="eTitle">Export รายงาน</h2>
+  <p class="muted" id="eInfo" style="margin:0;font-size:0.88rem"></p>
+  <div class="field"><span>ประเภทงานที่จะใส่ในรายงาน</span>
+    <label class="check xall"><input type="checkbox" id="eAll"> เลือกทั้งหมด</label>
+    <div class="xlist" id="eList"></div></div>
+  <p class="err" id="eErr" role="alert"></p>
+  <div class="actions"><button class="btn" type="button" id="eWord">Export Word</button><button class="btn" type="button" id="ePdf">Export PDF</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
+</form>
+
 <form class="drawer" id="xfer" hidden aria-labelledby="xTitle">
   <h2 id="xTitle">โอนงาน</h2>
   <p class="muted" id="xFrom" style="margin:0;font-size:0.9rem"></p>
@@ -1446,7 +1456,7 @@ dpBuild("uDue"); dpBuild("aDue");
 
 // ---------- drawers ----------
 let lastFocus = null;
-const DRAWERS = ["detail", "upd", "add", "xfer", "staffAdd", "pins"];
+const DRAWERS = ["detail", "upd", "add", "xfer", "staffAdd", "pins", "exp"];
 function openDrawer(id) { lastFocus = document.activeElement; DRAWERS.forEach(d => $(d).hidden = d !== id); $("scrim").hidden = false; }
 function closeDrawers() { DRAWERS.forEach(d => $(d).hidden = true); $("scrim").hidden = true; lastFocus && lastFocus.focus && lastFocus.focus(); }
 $("scrim").onclick = closeDrawers;
@@ -1736,8 +1746,8 @@ function fillWordForm(doc, projects) {
   rows.push(totalRow("รวมทั้งสิ้น " + projects.length + " โครงการ", projects));
   return doc.slice(0, t0) + before + rows.join("") + doc.slice(t1);
 }
-$("exportWordBtn").onclick = async () => {
-  const btn = $("exportWordBtn"), label = btn.textContent;
+const runExportWord = async (btn, projects) => {
+  const label = btn.textContent;
   btn.disabled = true; btn.textContent = "กำลังสร้างไฟล์…";
   try {
     const dl = await claude.use("downloads");
@@ -1752,7 +1762,7 @@ $("exportWordBtn").onclick = async () => {
       zip = await JSZip.loadAsync(Uint8Array.from(atob(j.b64), c => c.charCodeAt(0)));
     }
     const doc = await zip.file("word/document.xml").async("string");
-    zip.file("word/document.xml", fillWordForm(doc, filtered()));
+    zip.file("word/document.xml", fillWordForm(doc, projects));
     const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
     const d = new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
     await dl.save({ filename: `สถานะงาน บสก. ${d}.docx`, data: blob });
@@ -1836,8 +1846,8 @@ async function buildPdfPages(projects, host) {
   add(totalTr(`รวมทั้งสิ้น ${projects.length} โครงการ`, projects));
   return pages;
 }
-$("exportPdfBtn").onclick = async () => {
-  const btn = $("exportPdfBtn"), label = btn.textContent;
+const runExportPdf = async (btn, projects) => {
+  const label = btn.textContent;
   btn.disabled = true; btn.textContent = "กำลังสร้าง PDF…";
   const host = document.createElement("div"); host.className = "pdfhost"; document.body.append(host);
   try {
@@ -1848,7 +1858,7 @@ $("exportPdfBtn").onclick = async () => {
       loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", "jspdf"),
     ]);
     await Promise.all([document.fonts.load('400 21px "PDF Sarabun"', "ก"), document.fonts.load('700 21px "PDF Sarabun"', "ก")]);
-    const pages = await buildPdfPages(filtered(), host);
+    const pages = await buildPdfPages(projects, host);
     const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
     for (let i = 0; i < pages.length; i++) {
       btn.textContent = `กำลังสร้าง PDF… ${i + 1}/${pages.length}`;
@@ -1865,6 +1875,39 @@ $("exportPdfBtn").onclick = async () => {
       : err && err.message === "no-downloads" ? "หน้านี้ดาวน์โหลดไฟล์ไม่ได้ ลองเปิดลิงก์ใน Chrome หรือ Safari" : "สร้างไฟล์ PDF ไม่สำเร็จ ลองอีกครั้ง");
   } finally { host.remove(); btn.disabled = false; btn.textContent = label; }
 };
+
+// ---------- export: choose which work types go into the report ----------
+const NOTYPE = "__none";
+function expSelected() { return [...document.querySelectorAll("#eList input:checked")].map(i => i.value); }
+function expSync() {
+  const all = document.querySelectorAll("#eList input"), on = expSelected();
+  $("eAll").checked = all.length > 0 && on.length === all.length; $("eAll").indeterminate = on.length > 0 && on.length < all.length;
+  const n = expProjects().length;
+  ["eWord", "ePdf"].forEach(id => { $(id).disabled = !n; });
+  $("eErr").textContent = n ? "" : "กรุณาเลือกอย่างน้อย 1 ประเภท";
+  $("eInfo").textContent = `จะใส่ในรายงาน ${n} โครงการ จากที่แสดงอยู่ ${filtered().length} โครงการ (ตามตัวกรองและการค้นหาปัจจุบัน)`;
+}
+function expProjects() { const on = new Set(expSelected()); return filtered().filter(p => on.has(p.type || NOTYPE)); }
+function openExport() {
+  const rows = filtered(), cnt = {};
+  rows.forEach(p => { const k = p.type || NOTYPE; cnt[k] = (cnt[k] || 0) + 1; });
+  const keys = typeList().filter(k => cnt[k]); if (cnt[NOTYPE]) keys.push(NOTYPE);
+  let skip = []; try { skip = JSON.parse(localStorage.getItem("bsk-exp-skip") || "[]") || []; } catch {}
+  $("eList").innerHTML = keys.map(k => `<label><input type="checkbox" value="${esc(k)}"${skip.includes(k) ? "" : " checked"}><span>${esc(k === NOTYPE ? "ไม่ระบุประเภท" : k)}<small>${cnt[k]} โครงการ</small></span></label>`).join("")
+    || '<p class="muted">ไม่มีโครงการในรายการที่แสดงอยู่</p>';
+  $("eList").querySelectorAll("input").forEach(i => i.onchange = expSync);
+  expSync(); openDrawer("exp");
+}
+$("eAll").onchange = e => { document.querySelectorAll("#eList input").forEach(i => i.checked = e.target.checked); expSync(); };
+const expRun = run => async e => {
+  const list = expProjects(); if (!list.length) return;
+  try { const on = expSelected(); localStorage.setItem("bsk-exp-skip", JSON.stringify([...document.querySelectorAll("#eList input")].map(i => i.value).filter(v => !on.includes(v)))); } catch {}
+  await run(e.currentTarget, list);
+};
+$("eWord").onclick = expRun(runExportWord);
+$("ePdf").onclick = expRun(runExportPdf);
+$("exportWordBtn").onclick = openExport;
+$("exportPdfBtn").onclick = openExport;
 
 // ---------- data ----------
 function render() {
