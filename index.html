@@ -737,8 +737,8 @@ body::after { display: none; }
   <div class="field"><span>ประเภทงาน</span><select id="uType" aria-label="ประเภทงาน"></select>
     <input type="text" id="uTypeNew" maxlength="60" placeholder="พิมพ์ชื่อประเภทงานใหม่ เช่น งานซ่อมบำรุง" hidden></div>
   <label class="field"><span>วิธีการ</span><select id="uMethod"></select></label>
-  <label class="field"><span>ประเภทงบประมาณ</span><select id="uBType"></select></label>
   <label class="field"><span>แหล่งเงิน</span><select id="uFund"></select></label>
+  <label class="field"><span>ประเภทงบประมาณ</span><select id="uBType"></select></label>
   <label class="field"><span>ผู้รับผิดชอบ</span><select id="uOwner"></select></label>
   <p class="err" id="uErr" role="alert"></p>
   <div class="actions"><button class="btn" type="submit" id="uSave">บันทึก</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
@@ -750,8 +750,8 @@ body::after { display: none; }
   <div class="field"><span>2. ประเภทงาน</span><select id="aType" aria-label="ประเภทงาน"></select>
     <input type="text" id="aTypeNew" maxlength="60" placeholder="พิมพ์ชื่อประเภทงานใหม่ เช่น งานซ่อมบำรุง" hidden></div>
   <label class="field"><span>3. วงเงินงบประมาณ (บาท)</span><input type="text" id="aBudget" inputmode="decimal" placeholder="เช่น 1,250,000"></label>
-  <label class="field"><span>4. ประเภทงบประมาณ</span><select id="aBType"></select></label>
-  <label class="field"><span>5. แหล่งเงิน</span><select id="aFund"></select></label>
+  <label class="field"><span>4. แหล่งเงิน</span><select id="aFund"></select></label>
+  <label class="field"><span>5. ประเภทงบประมาณ</span><select id="aBType"></select><small>ตัวเลือกเปลี่ยนตามแหล่งเงิน (เงินงบประมาณ / เงินนอกงบประมาณ)</small></label>
   <label class="field"><span>6. วงเงินที่จัดซื้อ/จัดจ้าง (บาท)</span><input type="text" id="aAwarded" inputmode="decimal" placeholder="เช่น 1,190,000"></label>
   <label class="field"><span>7. วิธีการ</span><select id="aMethod"></select></label>
   <label class="field"><span>8. ความก้าวหน้าของงาน</span><select id="aProg"></select><small>เลือกแล้วขั้นตอนด้านล่างจะเปลี่ยนตามให้</small></label>
@@ -1061,12 +1061,23 @@ const FUNDS = FUND_KINDS.flatMap(k => FUND_YEARS.map(y => `${k} พ.ศ. ${y}`))
 const fundYear = f => { const m = String(f || "").match(/พ\.ศ\. (\d{4})$/); return m ? +m[1] : null; };
 const fundKind = f => FUND_KINDS.find(k => f === k || String(f || "").startsWith(k + " ")) || "";
 /* ประเภทงบประมาณ */
-const BUDGET_TYPES = ["งบลงทุน (ค่าที่ดินและสิ่งก่อสร้าง)", "งบลงทุน (ค่าครุภัณฑ์)", "งบดำเนินงาน (ค่าใช้สอย)"];
-function fillBudgetTypeSelect(sel, current) {
-  sel.replaceChildren(new Option("— ยังไม่ระบุ —", ""));
-  BUDGET_TYPES.forEach(b => sel.append(new Option(b, b)));
-  if (current && !BUDGET_TYPES.includes(current)) sel.append(new Option(current, current));
+const BUDGET_TYPES_BY_KIND = {
+  "เงินงบประมาณ": ["งบลงทุน (ค่าที่ดินและสิ่งก่อสร้าง)", "งบลงทุน (ค่าครุภัณฑ์)", "งบดำเนินงาน (ค่าใช้สอย)", "งบดำเนินงาน (ค่าวัสดุ)"],
+  "เงินนอกงบประมาณ": ["งบค่าวัสดุในประเทศ", "งบค่าปรับปรุงอาคารและสิ่งก่อสร้างในประเทศ"],
+};
+const BUDGET_TYPES = Object.values(BUDGET_TYPES_BY_KIND).flat();
+/* options follow the chosen fund source; a saved value that no longer fits stays listed so it is not lost silently */
+function fillBudgetTypeSelect(sel, current, fund) {
+  const kind = fundKind(fund), opts = BUDGET_TYPES_BY_KIND[kind] || [];
+  sel.replaceChildren(new Option(kind ? "— ยังไม่ระบุ —" : "— เลือกแหล่งเงินก่อน —", ""));
+  opts.forEach(b => sel.append(new Option(b, b)));
+  if (current && !opts.includes(current)) sel.append(new Option(`${current} (ไม่ตรงกับแหล่งเงิน)`, current));
+  sel.disabled = !kind && !current;
   sel.value = current || "";
+}
+function linkFundToBudgetType(fundSel, btSel) {
+  fundSel.onchange = () => { const keep = (BUDGET_TYPES_BY_KIND[fundKind(fundSel.value)] || []).includes(btSel.value) ? btSel.value : "";
+    fillBudgetTypeSelect(btSel, keep, fundSel.value); };
 }
 function fillFundSelect(sel, current) {
   sel.replaceChildren(new Option("— ยังไม่ระบุ —", ""));
@@ -1552,7 +1563,7 @@ function openUpdate(id) {
   fillSelect($("uOwner"), staffList(), "— เลือก —"); $("uOwner").value = p.owner || "";
   $("uBudget").value = p.budget ? baht(p.budget) : ""; $("uAwarded").value = p.awarded ? baht(p.awarded) : "";
   fillTypeSelect($("uType"), $("uTypeNew"), p.type || "");
-  fillSelect($("uMethod"), methodList(p.method), "— ยังไม่ระบุ —"); $("uMethod").value = p.method || ""; fillFundSelect($("uFund"), p.fund || ""); fillBudgetTypeSelect($("uBType"), p.budgetType || "");
+  fillSelect($("uMethod"), methodList(p.method), "— ยังไม่ระบุ —"); $("uMethod").value = p.method || ""; fillFundSelect($("uFund"), p.fund || ""); fillBudgetTypeSelect($("uBType"), p.budgetType || "", p.fund || ""); linkFundToBudgetType($("uFund"), $("uBType"));
   $("uErr").textContent = "";
   openDrawer("upd"); $("uStatus").focus();
 }
@@ -1585,7 +1596,7 @@ $("addBtn").onclick = () => {
   fillTypeSelect($("aType"), $("aTypeNew"), ""); fillSelect($("aOwner"), staffList(), "— เลือก —");
   $("aOwner").value = S.staff || ""; $("aName").value = ""; $("aStatus").value = ""; $("aStage-plan").checked = true; $("aProg").value = ""; $("aErr").textContent = "";
   dpSet("aDue", ""); $("aDueField").hidden = false;
-  $("aBudget").value = ""; $("aAwarded").value = ""; fillSelect($("aMethod"), methodList(), "— ยังไม่ระบุ —"); fillFundSelect($("aFund"), ""); fillBudgetTypeSelect($("aBType"), "");
+  $("aBudget").value = ""; $("aAwarded").value = ""; fillSelect($("aMethod"), methodList(), "— ยังไม่ระบุ —"); fillFundSelect($("aFund"), ""); fillBudgetTypeSelect($("aBType"), "", ""); linkFundToBudgetType($("aFund"), $("aBType"));
   openDrawer("add"); $("aName").focus();
 };
 $("add").addEventListener("submit", async e => {
