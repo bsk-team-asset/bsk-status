@@ -664,6 +664,9 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
   <div class="field"><span>ประเภทงานที่จะใส่ในรายงาน</span>
     <label class="check xall"><input type="checkbox" id="eAll"> เลือกทั้งหมด</label>
     <div class="xlist" id="eList"></div></div>
+  <div class="field"><span>ปีงบประมาณ / แหล่งเงินที่จะใส่ในรายงาน</span>
+    <label class="check xall"><input type="checkbox" id="fAllE"> เลือกทั้งหมด</label>
+    <div class="xlist" id="eFund"></div></div>
   <p class="err" id="eErr" role="alert"></p>
   <div class="actions"><button class="btn" type="button" id="eWord">Export Word</button><button class="btn" type="button" id="ePdf">Export PDF</button><button class="btn ghost" type="button" data-close>ยกเลิก</button></div>
 </form>
@@ -1721,16 +1724,19 @@ const runExportPdf = async (btn, projects) => {
 
 // ---------- export: choose which work types go into the report ----------
 const NOTYPE = "__none";
-function expSelected() { return [...document.querySelectorAll("#eList input:checked")].map(i => i.value); }
+function expSelected(box = "eList") { return [...document.querySelectorAll(`#${box} input:checked`)].map(i => i.value); }
+const NOFUND = "__nofund";
 function expSync() {
-  const all = document.querySelectorAll("#eList input"), on = expSelected();
-  $("eAll").checked = all.length > 0 && on.length === all.length; $("eAll").indeterminate = on.length > 0 && on.length < all.length;
+  [["eList", "eAll"], ["eFund", "fAllE"]].forEach(([box, allId]) => {
+    const all = document.querySelectorAll(`#${box} input`), on = expSelected(box);
+    $(allId).checked = all.length > 0 && on.length === all.length; $(allId).indeterminate = on.length > 0 && on.length < all.length;
+  });
   const n = expProjects().length;
   ["eWord", "ePdf"].forEach(id => { $(id).disabled = !n; });
-  $("eErr").textContent = n ? "" : "กรุณาเลือกอย่างน้อย 1 ประเภท";
+  $("eErr").textContent = n ? "" : !expSelected().length ? "กรุณาเลือกอย่างน้อย 1 ประเภท" : !expSelected("eFund").length ? "กรุณาเลือกอย่างน้อย 1 ปีงบประมาณ / แหล่งเงิน" : "ไม่มีโครงการที่ตรงกับที่เลือก";
   $("eInfo").textContent = `จะใส่ในรายงาน ${n} โครงการ จากที่แสดงอยู่ ${filtered().length} โครงการ (ตามตัวกรองและการค้นหาปัจจุบัน)`;
 }
-function expProjects() { const on = new Set(expSelected()); return filtered().filter(p => on.has(p.type || NOTYPE)); }
+function expProjects() { const on = new Set(expSelected()), fon = new Set(expSelected("eFund")); return filtered().filter(p => on.has(p.type || NOTYPE) && fon.has(p.fund || NOFUND)); }
 function openExport() {
   const rows = filtered(), cnt = {};
   rows.forEach(p => { const k = p.type || NOTYPE; cnt[k] = (cnt[k] || 0) + 1; });
@@ -1739,12 +1745,19 @@ function openExport() {
   $("eList").innerHTML = keys.map(k => `<label><input type="checkbox" value="${esc(k)}"${skip.includes(k) ? "" : " checked"}><span>${esc(k === NOTYPE ? "ไม่ระบุประเภท" : k)}<small>${cnt[k]} โครงการ</small></span></label>`).join("")
     || '<p class="muted">ไม่มีโครงการในรายการที่แสดงอยู่</p>';
   $("eList").querySelectorAll("input").forEach(i => i.onchange = expSync);
+  let fskip = []; try { fskip = JSON.parse(localStorage.getItem("bsk-exp-fskip") || "[]") || []; } catch {}
+  $("eFund").innerHTML = fundSections(rows).map(s => { const k = s.fund || NOFUND;
+    return `<label><input type="checkbox" value="${esc(k)}"${fskip.includes(k) ? "" : " checked"}><span>${esc(s.label)}<small>${s.items.length} โครงการ</small></span></label>`; }).join("")
+    || '<p class="muted">ไม่มีโครงการในรายการที่แสดงอยู่</p>';
+  $("eFund").querySelectorAll("input").forEach(i => i.onchange = expSync);
   expSync(); openDrawer("exp");
 }
 $("eAll").onchange = e => { document.querySelectorAll("#eList input").forEach(i => i.checked = e.target.checked); expSync(); };
+$("fAllE").onchange = e => { document.querySelectorAll("#eFund input").forEach(i => i.checked = e.target.checked); expSync(); };
 const expRun = run => async e => {
   const list = expProjects(); if (!list.length) return;
-  try { const on = expSelected(); localStorage.setItem("bsk-exp-skip", JSON.stringify([...document.querySelectorAll("#eList input")].map(i => i.value).filter(v => !on.includes(v)))); } catch {}
+  try { const on = expSelected(); localStorage.setItem("bsk-exp-skip", JSON.stringify([...document.querySelectorAll("#eList input")].map(i => i.value).filter(v => !on.includes(v))));
+    const fon = expSelected("eFund"); localStorage.setItem("bsk-exp-fskip", JSON.stringify([...document.querySelectorAll("#eFund input")].map(i => i.value).filter(v => !fon.includes(v)))); } catch {}
   await run(e.currentTarget, list);
 };
 $("eWord").onclick = expRun(runExportWord);
