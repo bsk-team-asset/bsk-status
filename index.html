@@ -505,6 +505,9 @@ body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-event
 .donetoggle { margin-top: 14px; }
 .xchips { max-height: 30vh; }
 .tylist li { flex-wrap: wrap; }
+.tymove { display: grid; gap: 6px; width: 100%; }
+.tymove small { color: var(--muted); font-size: .8rem; }
+.tymove select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .btkind { display: grid; gap: 8px; }
 .dupbox { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); border: 1px solid var(--line); }
 .dupbox small { color: var(--muted); font-size: .8rem; }
@@ -780,7 +783,7 @@ body::after { display: none; }
 
 <form class="drawer" id="types" hidden aria-labelledby="tyTitle">
   <h2 id="tyTitle">จัดการประเภทงาน</h2>
-  <p class="muted" style="margin:0;font-size:0.88rem">เปลี่ยนชื่อประเภทแล้ว ทุกโครงการที่ใช้ชื่อเดิมจะเปลี่ยนตามในชีต ถ้าเปลี่ยนเป็นชื่อที่มีอยู่แล้วจะเป็นการรวมสองประเภท ลบได้เฉพาะประเภทที่ไม่มีโครงการใช้</p>
+  <p class="muted" style="margin:0;font-size:0.88rem">เปลี่ยนชื่อประเภทแล้ว ทุกโครงการที่ใช้ชื่อเดิมจะเปลี่ยนตามในชีต ถ้าเปลี่ยนเป็นชื่อที่มีอยู่แล้วจะเป็นการรวมสองประเภท ลบประเภทที่มีโครงการใช้อยู่ ต้องเลือกประเภทที่จะย้ายโครงการไปก่อน</p>
   <div class="field"><span>เพิ่มประเภทใหม่</span><div class="pinrow"><input type="text" id="tyNew" maxlength="60" placeholder="เช่น งานจัดซื้อครุภัณฑ์"><button class="btn ghost sm" type="button" id="tyAdd">เพิ่ม</button></div></div>
   <p class="err" id="tyErr" role="alert"></p>
   <div id="tyDup"></div>
@@ -1114,7 +1117,11 @@ function staffList() {
 const STD_TYPES = ["งานปรับปรุงซ่อมแซม", "งานจ้างออกแบบ/ที่ปรึกษา", "งานจ้างเหมาบริการ", "งานจัดซื้อวัสดุ"];
 const normType = s => String(s || "").replace(/\s+/g, " ").replace(/\s*\/\s*/g, "/").replace(/\s*\(\s*/g, " (").replace(/\s*\)/g, ")").trim();
 function typeList() {
-  const seen = new Map(); [...STD_TYPES, ...(S.ref.types || []), ...S.projects.map(p => p.type)].forEach(x => { if (x && !seen.has(normType(x))) seen.set(normType(x), x); });
+  /* a standard type stays listed while it is in the ref. tab or used; once deleted from both it is gone
+     (if the ref. tab has none of the standard names yet, all four are offered) */
+  const ref = S.ref.types || [], used = new Set(S.projects.map(p => p.type));
+  const std = STD_TYPES.some(s => ref.includes(s)) ? STD_TYPES.filter(s => ref.includes(s) || used.has(s)) : STD_TYPES;
+  const seen = new Map(); [...std, ...ref, ...S.projects.map(p => p.type)].forEach(x => { if (x && !seen.has(normType(x))) seen.set(normType(x), x); });
   return [...seen.values()];
 }
 /* duplicate work types: same name apart from spacing, or a standard name without its (งบ…) suffix */
@@ -2033,7 +2040,7 @@ function renderTypes() {
   };
   $("tyNames").innerHTML = list.map(n => `<option value="${esc(n)}">`).join("");
   $("tyList").innerHTML = list.map(n => `<li data-name="${esc(n)}"><span class="nm">${esc(n)}${STD_TYPES.includes(n) ? ' <span class="hd">มาตรฐาน</span>' : ""}<small class="tyc">${cnt[n] || 0} โครงการ</small></span>
-      ${cnt[n] ? `<button type="button" data-ren>เปลี่ยนชื่อ</button>` : ""}${!cnt[n] && !STD_TYPES.includes(n) ? `<button type="button" data-rm>ลบ</button>` : ""}</li>`).join("");
+      ${cnt[n] ? `<button type="button" data-ren>เปลี่ยนชื่อ</button>` : ""}<button type="button" data-rm>ลบ</button></li>`).join("");
   $("tyList").querySelectorAll("[data-ren]").forEach(b => b.onclick = () => {
     const li = b.closest("li"), from = li.dataset.name;
     li.innerHTML = `<input type="text" list="tyNames" maxlength="60" value="${esc(from)}" aria-label="ชื่อใหม่ของ ${esc(from)}"><button type="button" data-save>บันทึก</button><button type="button" data-cancel>ยกเลิก</button>`;
@@ -2048,11 +2055,27 @@ function renderTypes() {
     };
   });
   $("tyList").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
-    const name = b.closest("li").dataset.name;
-    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "กดอีกครั้งเพื่อยืนยัน"; return; }
-    b.disabled = true; $("tyErr").textContent = "";
-    try { await S.db.removeType(name); S.ref = { ...S.ref, types: (S.ref.types || []).filter(x => x !== name) }; toast(`ลบประเภท “${name}” แล้ว`); renderTypes(); }
-    catch (err) { $("tyErr").textContent = tyErr(err); b.disabled = false; }
+    const li = b.closest("li"), name = li.dataset.name, n = cnt[name] || 0;
+    const done = () => { S.ref = { ...S.ref, types: (S.ref.types || []).filter(x => x !== name) }; if (S.type === name) S.type = ""; toast(`ลบประเภท “${name}” แล้ว`); renderTypes(); render(); };
+    if (!n) {  // unused: delete after a second click
+      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "กดอีกครั้งเพื่อยืนยัน"; return; }
+      b.disabled = true; $("tyErr").textContent = "";
+      try { if ((S.ref.types || []).includes(name)) await S.db.removeType(name); done(); }
+      catch (err) { $("tyErr").textContent = tyErr(err); b.disabled = false; }
+      return;
+    }
+    // in use: choose where its projects go, then delete
+    const others = list.filter(x => x !== name);
+    li.innerHTML = `<div class="tymove"><b>ลบ “${esc(name)}”</b><small>มี ${n} โครงการใช้ประเภทนี้ เลือกประเภทที่จะย้ายโครงการไป</small>
+      <select aria-label="ย้ายโครงการไปที่">${others.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select>
+      <div class="pinrow"><button type="button" class="btn sm danger" data-go>ย้าย ${n} โครงการ แล้วลบ</button><button type="button" class="btn ghost sm" data-cancel>ยกเลิก</button></div></div>`;
+    li.querySelector("[data-cancel]").onclick = renderTypes;
+    li.querySelector("[data-go]").onclick = async e => {
+      const to = li.querySelector("select").value; if (!to) return;
+      e.currentTarget.disabled = true; $("tyErr").textContent = "";
+      try { await S.db.renameType(name, to); done(); }
+      catch (err) { $("tyErr").textContent = tyErr(err); e.currentTarget.disabled = false; }
+    };
   });
 }
 // ---------- manage budget categories (everyone) ----------
